@@ -140,8 +140,13 @@ export function trackSquadViewFromUrl(): void {
   if (!squadParam) return
 
   const sessionKey = `squad-viewed:${squadParam.slice(0, 64)}`
-  if (sessionStorage.getItem(sessionKey)) return
-  sessionStorage.setItem(sessionKey, '1')
+  try {
+    if (sessionStorage.getItem(sessionKey)) return
+    sessionStorage.setItem(sessionKey, '1')
+  } catch {
+    // Skip view tracking when browser storage is blocked.
+    return
+  }
 
   void incrementSquadViews(squadParam)
 }

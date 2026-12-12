@@ -1,15 +1,16 @@
-import { useEffect, useState } from 'react'
+import { lazy, Suspense, useEffect, useState } from 'react'
 import { useAuth } from '../contexts/AuthContext'
 import { isAdminMode } from '../lib/adminAccess'
 import type { UseSquadReturn } from '../hooks/useSquad'
-import { AdminBotMaker } from './AdminBotMaker'
-import { AdminReferenceSquad } from './AdminReferenceSquad'
-import { AdminSecretGate } from './admin/AdminSecretGate'
 import { FormationPicker } from './FormationPicker'
 import { FormationPitch } from './FormationPitch'
 import { SelectedSquad } from './SelectedSquad'
 import { ShareBar } from './ShareBar'
 import { SquadCompare } from './SquadCompare'
+
+const AdminBotMaker = lazy(() => import('./AdminBotMaker').then(m => ({ default: m.AdminBotMaker })))
+const AdminReferenceSquad = lazy(() => import('./AdminReferenceSquad').then(m => ({ default: m.AdminReferenceSquad })))
+const AdminSecretGate = lazy(() => import('./admin/AdminSecretGate').then(m => ({ default: m.AdminSecretGate })))
 
 type MobileTab = 'pitch' | 'squad'
 
@@ -56,15 +57,21 @@ export function SquadBuilder({ squad }: SquadBuilderProps) {
 
       {needsAdminUnlock && (
         <div className="mb-6">
-          <AdminSecretGate onUnlocked={() => undefined} />
+          <Suspense fallback={<p>Loading admin tools…</p>}>
+            <AdminSecretGate onUnlocked={() => undefined} />
+          </Suspense>
         </div>
       )}
 
       {showAdminSection && (
         <div className="mb-6 space-y-4">
-          <AdminReferenceSquad squad={squad} embedded />
+          <Suspense fallback={<p>Loading reference squad…</p>}>
+            <AdminReferenceSquad squad={squad} embedded />
+          </Suspense>
           <div className="rounded-xl border border-violet-200 bg-violet-50 p-4 shadow-sm">
-            <AdminBotMaker embedded />
+            <Suspense fallback={<p>Loading bots…</p>}>
+              <AdminBotMaker embedded />
+            </Suspense>
           </div>
           {!isProfileAdmin && (
             <p className="text-center text-xs text-slate-500">
@@ -97,7 +104,7 @@ export function SquadBuilder({ squad }: SquadBuilderProps) {
         </div>
       </div>
 
-      <div className="mt-4 grid gap-4 lg:mt-6 lg:grid-cols-[1.4fr_1fr] lg:gap-6">
+      <div className="mt-4 grid grid-cols-1 gap-4 lg:mt-6 lg:grid-cols-[1.4fr_1fr] lg:gap-6">
         <div className={`min-h-[480px] lg:block ${mobileTab === 'pitch' ? 'block' : 'hidden'}`}>
           <FormationPitch squad={squad} />
         </div>

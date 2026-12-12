@@ -20,7 +20,7 @@ export function AdminReferenceSquad({ squad, onPublished, embedded = false }: Ad
 
   const handlePublish = async () => {
     if (!squad.validation.isComplete) {
-      setMessage({ type: 'error', text: 'Complete your 26-man squad and pick a captain first.' })
+      setMessage({ type: 'error', text: 'Complete your 26-man squad, fill the starting XI and pick a captain first.' })
       return
     }
     if (!isProfileAdmin && !resolveAdminSecret(secret)) {

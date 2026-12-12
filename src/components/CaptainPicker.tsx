@@ -16,7 +16,7 @@ export function CaptainPicker({ squad }: CaptainPickerProps) {
         id="captain-select"
         value={squad.state.captainId ?? ''}
         onChange={(e) => squad.setCaptain(e.target.value || null)}
-        className="rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-sm text-england-navy outline-none focus:border-england-red focus:ring-2 focus:ring-england-red/20"
+        className="max-w-full rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-sm text-england-navy outline-none focus:border-england-red focus:ring-2 focus:ring-england-red/20"
       >
         <option value="">Select captain...</option>
         {squad.selectedPlayers.map((player) => (

@@ -1,3 +1,4 @@
+import { Link } from 'react-router-dom'
 import { useEffect } from 'react'
 import { useSquad } from '../hooks/useSquad'
 import { trackSquadViewFromUrl } from '../lib/leaderboard'
@@ -6,12 +7,22 @@ import { SiteFooter } from '../components/SiteFooter'
 import { LandingHero } from '../components/LandingHero'
 import { SquadBuilder } from '../components/SquadBuilder'
 
-export function HomePage() {
-  const squad = useSquad()
+export function HomePage({ shareParam }: { shareParam: string | null }) {
+  const squad = useSquad({ shareParam })
 
   useEffect(() => {
-    trackSquadViewFromUrl()
-  }, [])
+    if (squad.isPreview) trackSquadViewFromUrl()
+  }, [squad.isPreview])
+
+  if (shareParam !== null && !squad.isPreview) {
+    return (
+      <main className="mx-auto max-w-lg p-8 text-england-navy">
+        <h1 className="text-xl font-bold">This squad link is invalid</h1>
+        <p className="my-4">Your saved squad is unchanged. Ask for a new link or return to your draft.</p>
+        <Link className="font-semibold underline" to="/#builder" replace>Open my squad</Link>
+      </main>
+    )
+  }
 
   const scrollToBuilder = () => {
     document.getElementById('builder')?.scrollIntoView({ behavior: 'smooth' })

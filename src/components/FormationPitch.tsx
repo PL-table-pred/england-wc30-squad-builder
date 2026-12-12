@@ -13,6 +13,9 @@ interface FormationPitchProps {
 export function FormationPitch({ squad }: FormationPitchProps) {
   const [activeSlot, setActiveSlot] = useState<string | null>(null)
   const [draggingSlot, setDraggingSlot] = useState<string | null>(null)
+  const touch = useRef<{ id: number; x: number; y: number } | null>(null)
+  const bench = useRef<HTMLDivElement>(null)
+  const [overBench, setOverBench] = useState(false)
   const didDrag = useRef(false)
   const slots = FORMATION_SLOTS[squad.state.formation]
   const rows = getPitchRows(squad.state.formation)
@@ -46,7 +49,7 @@ export function FormationPitch({ squad }: FormationPitchProps) {
         <div className="border-b border-slate-200 p-4">
           <h2 className="text-lg font-bold text-england-navy">Starting XI</h2>
           <p className="mt-1 text-sm text-slate-500">
-            Click a position to choose a player. Drag a name to the bench to remove them from the XI.
+            Tap a position to choose a player. Drag a name to the bench to remove them from the XI.
           </p>
         </div>
 
@@ -81,6 +84,34 @@ export function FormationPitch({ squad }: FormationPitchProps) {
                             handleSlotClick(slotId)
                           }
                         }}
+                        onPointerDown={(e) => {
+                          if (!player || e.pointerType !== 'touch' || !e.isPrimary) return
+                          didDrag.current = false
+                          touch.current = { id: e.pointerId, x: e.clientX, y: e.clientY }
+                          e.currentTarget.setPointerCapture(e.pointerId)
+                        }}
+                        onPointerMove={(e) => {
+                          const start = touch.current
+                          if (!start || start.id !== e.pointerId) return
+                          if (!didDrag.current && Math.hypot(e.clientX - start.x, e.clientY - start.y) < 8) return
+                          didDrag.current = true
+                          setDraggingSlot(slotId)
+                          setOverBench(!!bench.current?.contains(document.elementFromPoint(e.clientX, e.clientY)))
+                          if (e.clientY > window.innerHeight - 48) window.scrollBy(0, 20)
+                        }}
+                        onPointerUp={(e) => {
+                          if (touch.current?.id !== e.pointerId) return
+                          if (didDrag.current && bench.current?.contains(document.elementFromPoint(e.clientX, e.clientY))) {
+                            squad.assignToSlot(slotId, null)
+                          }
+                        }}
+                        onLostPointerCapture={(e) => {
+                          if (touch.current?.id !== e.pointerId) return
+                          touch.current = null
+                          setDraggingSlot(null)
+                          setOverBench(false)
+                          setTimeout(() => { didDrag.current = false }, 0)
+                        }}
                         draggable={!!player}
                         onDragStart={(e) => {
                           if (!player) return
@@ -95,17 +126,17 @@ export function FormationPitch({ squad }: FormationPitchProps) {
                           }, 0)
                         }}
                         className={[
-                          'flex w-20 cursor-pointer flex-col items-center rounded-lg border-2 px-1 py-2 text-center transition-all',
+                          'flex min-w-0 w-20 cursor-pointer flex-col items-center rounded-lg border-2 px-1 py-2 text-center transition-all',
                           isDragging
                             ? 'border-white/60 bg-white/60 opacity-50'
                             : 'border-white/30 bg-white/90 hover:border-white hover:bg-white hover:shadow-md',
-                          player ? 'cursor-grab active:cursor-grabbing' : '',
+                          player ? 'touch-none select-none cursor-grab active:cursor-grabbing' : '',
                         ].join(' ')}
                       >
                         <span className="text-[10px] font-bold uppercase text-pitch">{slot.label}</span>
                         {player ? (
                           <>
-                            <span className="mt-0.5 line-clamp-2 text-[11px] font-semibold leading-tight text-england-navy">
+                            <span className="mt-0.5 max-w-full break-all line-clamp-2 text-[11px] font-semibold leading-tight text-england-navy">
                               {player.name.split(' ').pop()}
                             </span>
                             {isCaptain && (
@@ -131,7 +162,7 @@ export function FormationPitch({ squad }: FormationPitchProps) {
             </div>
           )}
 
-          <div className="mt-4">
+          <div ref={bench} className={overBench ? 'mt-4 rounded-lg ring-2 ring-england-red' : 'mt-4'}>
             <h3 className="mb-2 text-xs font-bold uppercase tracking-wide text-slate-400">
               Bench ({squad.benchPlayers.length})
             </h3>

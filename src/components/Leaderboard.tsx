@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { useSiteFeatures } from '../contexts/SiteFeaturesContext'
-import { decodeSquadFromUrl } from '../utils/shareSquad'
+import { buildSquadUrl, decodeSquadFromUrl } from '../utils/shareSquad'
 import { formatSquadSummaryLine } from '../lib/customPlayers'
 import { formatScoreBreakdown } from '../utils/squadScore'
 import { fetchLeaderboard } from '../lib/leaderboard'
@@ -11,14 +11,6 @@ function squadSummary(squadParam: string): string {
   const state = decodeSquadFromUrl(squadParam)
   if (!state) return 'Invalid squad'
   return formatSquadSummaryLine(state)
-}
-
-function buildSquadUrl(squadParam: string): string {
-  const url = new URL(window.location.href)
-  url.searchParams.set('s', squadParam)
-  url.searchParams.delete('admin')
-  url.hash = 'builder'
-  return url.toString()
 }
 
 interface LeaderboardProps {

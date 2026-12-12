@@ -3,7 +3,7 @@ import { resolveSquadPlayer } from '../lib/customPlayers'
 import { decodeSquadFromUrl } from '../utils/shareSquad'
 import { diffSquads, extractShareParam } from '../utils/squadCompare'
 import { buildShareUrl } from '../utils/shareSquad'
-import type { UseSquadReturn } from '../hooks/useSquad'
+import { readSavedSquad, type UseSquadReturn } from '../hooks/useSquad'
 import { getAgeIn2030 } from '../types/player'
 
 interface SquadCompareProps {
@@ -52,7 +52,8 @@ export function SquadCompare({ squad }: SquadCompareProps) {
   const handleOpen = () => {
     setOpen(true)
     setUrlA(buildShareUrl(squad.state))
-    setUrlB('')
+    const saved = squad.isPreview ? readSavedSquad() : null
+    setUrlB(saved?.selectedIds.length ? buildShareUrl(saved) : '')
   }
 
   const stateA = decodeSquadFromUrl(extractShareParam(urlA) ?? '')
@@ -76,7 +77,7 @@ export function SquadCompare({ squad }: SquadCompareProps) {
           onClick={handleOpen}
           className="rounded-lg bg-england-navy px-4 py-2 text-sm font-semibold text-white transition-colors hover:bg-slate-800"
         >
-          Compare squads
+          {squad.isPreview ? 'Compare with mine' : 'Compare squads'}
         </button>
       ) : (
         <div className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
@@ -91,7 +92,9 @@ export function SquadCompare({ squad }: SquadCompareProps) {
             </button>
           </div>
           <p className="mt-1 text-sm text-slate-500">
-            Paste two share links to see differences side by side. Squad A defaults to your current squad.
+            {squad.isPreview
+              ? 'Squad A is the preview. Squad B starts with your saved squad if you have one.'
+              : 'Paste two share links to see differences side by side. Squad A defaults to your current squad.'}
           </p>
 
           <div className="mt-4 grid gap-3 lg:grid-cols-2">

@@ -144,7 +144,7 @@ export function PlayerPickerModal({
             value={search}
             onChange={(e) => setSearch(e.target.value)}
             autoFocus
-            className="mt-3 w-full rounded-lg border border-slate-200 px-3 py-2 text-sm outline-none focus:border-england-red focus:ring-2 focus:ring-england-red/20"
+            className="mt-3 w-full rounded-lg border border-slate-200 px-3 py-2 text-base sm:text-sm outline-none focus:border-england-red focus:ring-2 focus:ring-england-red/20"
           />
           <div className="mt-3 flex flex-wrap gap-1">
             {FILTERS.map((item) => (

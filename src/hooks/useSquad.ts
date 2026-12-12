@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { Formation, Player, Position, SquadState, SubPosition } from '../types/player'
 import {
   createCustomPlayer,
@@ -16,7 +16,7 @@ import {
   STORAGE_KEY,
   validateSquad,
 } from '../utils/squadRules'
-import { readSquadFromLocation } from '../utils/shareSquad'
+import { decodeSquadFromUrl } from '../utils/shareSquad'
 
 const MAX_HISTORY = 50
 
@@ -67,40 +67,44 @@ function normalizeState(raw: Partial<SquadState> & Pick<SquadState, 'selectedIds
   }
 }
 
-function loadInitialState(initial?: SquadState | null, readUrl = true): SquadState {
-  if (initial) return normalizeState(initial)
-
-  if (readUrl) {
-    const fromUrl = readSquadFromLocation()
-    if (fromUrl) return normalizeState(fromUrl)
-  }
-
+function readDraft() {
   try {
     const stored = localStorage.getItem(STORAGE_KEY)
     if (stored) {
-      return normalizeState(JSON.parse(stored) as SquadState)
+      return { state: normalizeState(JSON.parse(stored) as SquadState), failed: false }
     }
   } catch {
-    // ignore corrupt storage
+    return { state: emptySquad(), failed: true }
   }
+  return { state: emptySquad(), failed: false }
+}
 
-  return emptySquad()
+export function readSavedSquad(): SquadState {
+  return readDraft().state
 }
 
 export interface UseSquadOptions {
   /** When false, do not read/write localStorage (admin bot editor). */
   persist?: boolean
-  /** Initial squad; skips URL/localStorage when set. */
+  /** Initial squad for the admin editor. */
   initialState?: SquadState | null
+  /** The home route remounts the editor when this changes, isolating undo history. */
+  shareParam?: string | null
 }
 
 export function useSquad(options?: UseSquadOptions) {
-  const persist = options?.persist !== false
-  const readUrl = persist && !options?.initialState
+  const [shared] = useState(() =>
+    options?.shareParam ? decodeSquadFromUrl(options.shareParam) : null,
+  )
+  const isPreview = shared !== null
+  const persist = options?.persist !== false && options?.shareParam == null
+  const initial = shared ?? options?.initialState
 
+  const [draft] = useState(() => persist && !initial ? readDraft() : null)
+  const [storageFailed, setStorageFailed] = useState(draft?.failed ?? false)
   const [{ past, present, future }, setUndo] = useState<UndoState>(() => ({
     past: [],
-    present: loadInitialState(options?.initialState, readUrl),
+    present: initial ? normalizeState(initial) : draft?.state ?? emptySquad(),
     future: [],
   }))
 
@@ -126,13 +130,25 @@ export function useSquad(options?: UseSquadOptions) {
   }, [selectedPlayers, state.startingXI])
 
   const validation = useMemo(
-    () => validateSquad(selectedPlayers, state.captainId),
-    [selectedPlayers, state.captainId],
+    () => validateSquad(selectedPlayers, state.captainId, state.formation, state.startingXI),
+    [selectedPlayers, state.captainId, state.formation, state.startingXI],
   )
 
+  // Never overwrite an unreadable draft on mount. Retry storage on the next edit.
+  const lastState = useRef(draft?.state)
   useEffect(() => {
-    if (!persist) return
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(state))
+    if (!persist || lastState.current === state) return
+    lastState.current = state
+    try {
+      if (!state.selectedIds.length && state.formation === '4-3-3') {
+        localStorage.removeItem(STORAGE_KEY)
+      } else {
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(state))
+      }
+      setStorageFailed(false)
+    } catch {
+      setStorageFailed(true)
+    }
   }, [state, persist])
 
   const resolvePlayer = useCallback(
@@ -151,12 +167,8 @@ export function useSquad(options?: UseSquadOptions) {
         customPlayers[player.id] = player
       }
 
-      const selectedIds = [...prev.selectedIds, player.id]
-      const selectedPlayersList = selectedIds
-        .map((pid) => resolveSquadPlayer(pid, customPlayers))
-        .filter((p): p is Player => Boolean(p))
-      const startingXI = autoAssignStartingXI(prev.formation, selectedPlayersList)
-      return { ...prev, selectedIds, customPlayers, startingXI }
+      // Adding to the squad is a bench action. Only a pitch pick assigns a slot.
+      return { ...prev, selectedIds: [...prev.selectedIds, player.id], customPlayers }
     },
     [],
   )
@@ -207,11 +219,13 @@ export function useSquad(options?: UseSquadOptions) {
   const setFormation = useCallback(
     (formation: Formation) => {
       pushState((prev) => {
-        const selectedPlayersList = playersFromSquadState(prev)
+        if (formation === prev.formation) return prev
+        const starterIds = new Set(Object.values(prev.startingXI))
+        const starters = playersFromSquadState(prev).filter((player) => starterIds.has(player.id))
         return {
           ...prev,
           formation,
-          startingXI: autoAssignStartingXI(formation, selectedPlayersList),
+          startingXI: autoAssignStartingXI(formation, starters, prev.startingXI),
         }
       })
     },
@@ -232,27 +246,15 @@ export function useSquad(options?: UseSquadOptions) {
         const player = resolveSquadPlayer(playerId, customPlayers)
         if (!player) return prev
 
-        let selectedIds = [...prev.selectedIds]
-        if (!selectedIds.includes(playerId)) {
-          const updated = addPlayerToSquad(player, { ...prev, selectedIds })
-          if (!updated) return prev
-          selectedIds = updated.selectedIds
-          const startingXI = { ...updated.startingXI, [slotId]: playerId }
-          for (const key of Object.keys(startingXI)) {
-            if (key !== slotId && startingXI[key] === playerId) {
-              startingXI[key] = null
-            }
-          }
-          return { ...updated, startingXI }
-        }
-
-        const startingXI = { ...prev.startingXI, [slotId]: playerId }
+        const updated = prev.selectedIds.includes(playerId) ? prev : addPlayerToSquad(player, prev)
+        if (!updated) return prev
+        const startingXI = { ...updated.startingXI, [slotId]: playerId }
         for (const key of Object.keys(startingXI)) {
           if (key !== slotId && startingXI[key] === playerId) {
             startingXI[key] = null
           }
         }
-        return { ...prev, selectedIds, startingXI }
+        return { ...updated, startingXI }
       })
     },
     [pushState, addPlayerToSquad],
@@ -278,10 +280,7 @@ export function useSquad(options?: UseSquadOptions) {
 
   const resetSquad = useCallback(() => {
     setUndo({ past: [], present: emptySquad(), future: [] })
-    if (persist) {
-      localStorage.removeItem(STORAGE_KEY)
-    }
-  }, [persist])
+  }, [])
 
   const loadState = useCallback((next: SquadState) => {
     setUndo({ past: [], present: normalizeState(next), future: [] })
@@ -330,6 +329,8 @@ export function useSquad(options?: UseSquadOptions) {
 
   return {
     state,
+    isPreview,
+    storageFailed,
     selectedPlayers,
     starterPlayers,
     benchPlayers,

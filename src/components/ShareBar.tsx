@@ -1,7 +1,9 @@
-import { useRef, useState } from 'react'
+import { useMemo, useRef, useState } from 'react'
+import { Link, useNavigate } from 'react-router-dom'
 import { submitSquadPrediction } from '../lib/leaderboard'
 import { isSupabaseConfigured } from '../lib/supabase'
-import { buildShareUrl, clearShareParam, encodeSquadToUrl } from '../utils/shareSquad'
+import { buildSquadUrl, decodeSquadFromUrl, encodeSquadToUrl } from '../utils/shareSquad'
+import { STORAGE_KEY } from '../utils/squadRules'
 import { downloadSquadImage } from '../utils/exportSquadImage'
 import type { UseSquadReturn } from '../hooks/useSquad'
 import { SquadExportCard } from './SquadExportCard'
@@ -12,16 +14,35 @@ interface ShareBarProps {
 }
 
 export function ShareBar({ squad, onLeaderboardSubmit }: ShareBarProps) {
+  const navigate = useNavigate()
   const exportRef = useRef<HTMLDivElement>(null)
   const [copied, setCopied] = useState(false)
   const [confirmReset, setConfirmReset] = useState(false)
   const [exporting, setExporting] = useState(false)
   const [submitting, setSubmitting] = useState(false)
-  const [submitted, setSubmitted] = useState(false)
-  const [submitError, setSubmitError] = useState<string | null>(null)
+  const prediction = useMemo(() => encodeSquadToUrl(squad.state), [squad.state])
+  const [posted, setPosted] = useState<string | null>(null)
+  const [failure, setFailure] = useState<{ prediction: string; message: string } | null>(null)
+  const submitted = posted === prediction
+  const canPost = !squad.isPreview && squad.validation.isComplete && !submitting && !submitted
+
+  const useAsMySquad = () => {
+    if (!window.confirm('Replace your saved squad with this squad, including any edits?')) return
+    try {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(squad.state))
+    } catch {
+      window.alert('Could not save this squad. Copy the share link to keep your changes.')
+      return
+    }
+    navigate('/#builder', { replace: true })
+  }
 
   const handleCopyLink = async () => {
-    const url = buildShareUrl(squad.state)
+    if (!decodeSquadFromUrl(prediction)) {
+      window.alert('Cannot create a valid link. Check for duplicate players or long custom names.')
+      return
+    }
+    const url = buildSquadUrl(prediction)
     try {
       await navigator.clipboard.writeText(url)
       setCopied(true)
@@ -44,17 +65,23 @@ export function ShareBar({ squad, onLeaderboardSubmit }: ShareBarProps) {
   }
 
   const handleSubmitLeaderboard = async () => {
-    if (!squad.validation.isComplete) return
+    if (!canPost) return
     setSubmitting(true)
-    setSubmitError(null)
-    const result = await submitSquadPrediction(encodeSquadToUrl(squad.state))
-    setSubmitting(false)
-    if (result.ok) {
-      setSubmitted(true)
-      onLeaderboardSubmit?.()
-    } else {
-      setSubmitError(result.error ?? 'Failed to submit')
+    setFailure(null)
+    try {
+      const result = await submitSquadPrediction(prediction)
+      if (!result.ok) {
+        setFailure({ prediction, message: result.error ?? 'Failed to submit' })
+        return
+      }
+      setPosted(prediction)
+    } catch {
+      setFailure({ prediction, message: 'Could not post your squad. Please try again.' })
+      return
+    } finally {
+      setSubmitting(false)
     }
+    onLeaderboardSubmit?.()
   }
 
   const handleReset = () => {
@@ -63,22 +90,50 @@ export function ShareBar({ squad, onLeaderboardSubmit }: ShareBarProps) {
       return
     }
     squad.resetSquad()
-    clearShareParam()
     setConfirmReset(false)
-    setSubmitted(false)
+    setPosted(null)
+    setFailure(null)
   }
 
   return (
     <>
       <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
         <div>
-          <p className="text-sm font-semibold text-england-navy">Your prediction is auto-saved</p>
+          {squad.isPreview ? (
+            <>
+              <p className="text-sm font-semibold text-england-navy">Shared squad preview</p>
+              <p className="mt-1 text-sm text-slate-600">
+                Your own squad is safe. Preview edits disappear when you leave or refresh.
+              </p>
+              <div className="my-3 flex flex-wrap items-center gap-4 text-sm font-semibold">
+                <button
+                  type="button"
+                  onClick={useAsMySquad}
+                  disabled={!squad.selectedPlayers.length}
+                  className="rounded-lg bg-england-navy px-4 py-2 text-white disabled:opacity-50"
+                >
+                  Use as my squad
+                </button>
+                <Link to="/#builder" className="text-england-navy underline">
+                  Back to my squad
+                </Link>
+              </div>
+            </>
+          ) : squad.storageFailed ? (
+            <p role="alert" className="text-sm font-semibold text-rose-700">
+              Browser storage failed. Copy the share link before leaving to keep your changes.
+            </p>
+          ) : (
+            <p className="text-sm font-semibold text-england-navy">Your prediction is auto-saved</p>
+          )}
           <p className="text-xs text-slate-500">
-            {squad.validation.isComplete
+            {squad.isPreview
+              ? 'Select “Use as my squad” before posting to the leaderboard.'
+              : squad.validation.isComplete
               ? 'Copy the link for rich previews on Twitter/WhatsApp — or download a PNG. Post to the leaderboard when ready.'
-              : 'Finish your 26-man squad and pick a captain to share.'}
+              : 'Complete your 26-man squad, fill the starting XI and pick a captain to post to the leaderboard.'}
           </p>
-          {submitError && <p className="mt-1 text-xs text-rose-600">{submitError}</p>}
+          {failure?.prediction === prediction && <p className="mt-1 text-xs text-rose-600">{failure.message}</p>}
         </div>
         <div className="flex flex-wrap gap-2">
           <button
@@ -115,11 +170,11 @@ export function ShareBar({ squad, onLeaderboardSubmit }: ShareBarProps) {
           >
             {copied ? 'Link copied!' : 'Copy share link'}
           </button>
-          {isSupabaseConfigured() && (
+          {!squad.isPreview && isSupabaseConfigured() && (
             <button
               type="button"
               onClick={handleSubmitLeaderboard}
-              disabled={!squad.validation.isComplete || submitting || submitted}
+              disabled={!canPost}
               className="rounded-lg bg-england-navy px-4 py-2 text-sm font-semibold text-white transition-colors hover:bg-slate-800 disabled:cursor-not-allowed disabled:opacity-50"
             >
               {submitted ? 'Posted!' : submitting ? 'Posting…' : 'Post to leaderboard'}
@@ -135,7 +190,7 @@ export function ShareBar({ squad, onLeaderboardSubmit }: ShareBarProps) {
                 : 'bg-slate-100 text-england-navy hover:bg-slate-200',
             ].join(' ')}
           >
-            {confirmReset ? 'Confirm reset' : 'Reset squad'}
+            {confirmReset ? 'Confirm reset' : squad.isPreview ? 'Clear preview' : 'Reset squad'}
           </button>
         </div>
       </div>

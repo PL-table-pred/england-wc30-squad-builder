@@ -249,6 +249,8 @@ export function canAddPlayer(
 export function validateSquad(
   selectedPlayers: Player[],
   captainId: string | null,
+  formation: Formation,
+  startingXI: Record<string, string | null>,
 ): {
   isComplete: boolean
   totalCount: number
@@ -268,6 +270,14 @@ export function validateSquad(
   if (selectedPlayers.length < MAX_SQUAD_SIZE) {
     messages.push(`Select ${MAX_SQUAD_SIZE - selectedPlayers.length} more player(s)`)
   }
+  const starters = new Set<string>()
+  for (const slot of FORMATION_SLOTS[formation]) {
+    const id = startingXI[slot.id]
+    if (id && selectedIds.includes(id)) starters.add(id)
+  }
+  if (starters.size !== 11) {
+    messages.push(`Fill the starting XI with 11 different squad players (${starters.size}/11 selected)`)
+  }
   if (!captainId) {
     messages.push('Choose a captain')
   } else if (!selectedIds.includes(captainId)) {
@@ -278,6 +288,7 @@ export function validateSquad(
     isComplete:
       selectedPlayers.length === MAX_SQUAD_SIZE &&
       counts.GK === MIN_GOALKEEPERS &&
+      starters.size === 11 &&
       captainId !== null &&
       selectedIds.includes(captainId),
     totalCount: selectedPlayers.length,
@@ -292,12 +303,25 @@ export function validateSquad(
 export function autoAssignStartingXI(
   formation: Formation,
   selectedPlayers: Player[],
+  previousXI?: Record<string, string | null>,
 ): Record<string, string | null> {
   const slots = FORMATION_SLOTS[formation]
   const startingXI = createEmptyStartingXI(formation)
   const used = new Set<string>()
 
+  // Keep manual assignments in positions shared by both formations.
   for (const slot of slots) {
+    const id = previousXI?.[slot.id]
+    if (id && !used.has(id) && selectedPlayers.some(
+      player => player.id === id && slot.subPositions.includes(player.subPosition),
+    )) {
+      startingXI[slot.id] = id
+      used.add(id)
+    }
+  }
+
+  for (const slot of slots) {
+    if (startingXI[slot.id]) continue
     const match = selectedPlayers.find(
       (player) =>
         !used.has(player.id) && slot.subPositions.includes(player.subPosition as SubPosition),
@@ -307,6 +331,9 @@ export function autoAssignStartingXI(
       used.add(match.id)
     }
   }
+
+  // Only generated bot squads need a fallback. Leave unmatched starters on the bench.
+  if (previousXI) return startingXI
 
   for (const slot of slots) {
     if (startingXI[slot.id]) continue

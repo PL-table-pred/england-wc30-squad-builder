@@ -1,32 +1,34 @@
-import { useEffect } from 'react'
+import { lazy, Suspense, useEffect } from 'react'
 import { BrowserRouter, Route, Routes, useLocation } from 'react-router-dom'
 import { AuthProvider } from './contexts/AuthContext'
 import { SiteFeaturesProvider } from './contexts/SiteFeaturesContext'
-import { AdminLayout } from './components/admin/AdminLayout'
-import { AuthCallbackPage } from './pages/AuthCallbackPage'
 import { HomePage } from './pages/HomePage'
-import { LoginPage } from './pages/LoginPage'
-import { RegisterPage } from './pages/RegisterPage'
-import { ResetPasswordPage } from './pages/ResetPasswordPage'
-import { AdminBotsPage } from './pages/admin/AdminBotsPage'
-import { AdminDashboardPage } from './pages/admin/AdminDashboardPage'
-import { AdminReferencePage } from './pages/admin/AdminReferencePage'
-import { AdminSettingsPage } from './pages/admin/AdminSettingsPage'
-import { AdminSubmissionsPage } from './pages/admin/AdminSubmissionsPage'
-import { AdminUsersPage } from './pages/admin/AdminUsersPage'
-import { AdminPlayerPoolPage } from './pages/admin/AdminPlayerPoolPage'
-import { AdminBlogPage } from './pages/admin/AdminBlogPage'
-import { BlogListPage } from './pages/BlogListPage'
-import { BlogPostPage } from './pages/BlogPostPage'
-import { MostPickedPage } from './pages/MostPickedPage'
-import { LeaderboardPage } from './pages/LeaderboardPage'
-import { AboutPage } from './pages/AboutPage'
-import { ContactPage } from './pages/ContactPage'
-import { PrivacyPage } from './pages/PrivacyPage'
-import { TermsPage } from './pages/TermsPage'
+
+const AdminLayout = lazy(() => import('./components/admin/AdminLayout').then(m => ({ default: m.AdminLayout })))
+const AuthCallbackPage = lazy(() => import('./pages/AuthCallbackPage').then(m => ({ default: m.AuthCallbackPage })))
+const LoginPage = lazy(() => import('./pages/LoginPage').then(m => ({ default: m.LoginPage })))
+const RegisterPage = lazy(() => import('./pages/RegisterPage').then(m => ({ default: m.RegisterPage })))
+const ResetPasswordPage = lazy(() => import('./pages/ResetPasswordPage').then(m => ({ default: m.ResetPasswordPage })))
+const AdminBotsPage = lazy(() => import('./pages/admin/AdminBotsPage').then(m => ({ default: m.AdminBotsPage })))
+const AdminDashboardPage = lazy(() => import('./pages/admin/AdminDashboardPage').then(m => ({ default: m.AdminDashboardPage })))
+const AdminReferencePage = lazy(() => import('./pages/admin/AdminReferencePage').then(m => ({ default: m.AdminReferencePage })))
+const AdminSettingsPage = lazy(() => import('./pages/admin/AdminSettingsPage').then(m => ({ default: m.AdminSettingsPage })))
+const AdminSubmissionsPage = lazy(() => import('./pages/admin/AdminSubmissionsPage').then(m => ({ default: m.AdminSubmissionsPage })))
+const AdminUsersPage = lazy(() => import('./pages/admin/AdminUsersPage').then(m => ({ default: m.AdminUsersPage })))
+const AdminPlayerPoolPage = lazy(() => import('./pages/admin/AdminPlayerPoolPage').then(m => ({ default: m.AdminPlayerPoolPage })))
+const AdminBlogPage = lazy(() => import('./pages/admin/AdminBlogPage').then(m => ({ default: m.AdminBlogPage })))
+const BlogListPage = lazy(() => import('./pages/BlogListPage').then(m => ({ default: m.BlogListPage })))
+const BlogPostPage = lazy(() => import('./pages/BlogPostPage').then(m => ({ default: m.BlogPostPage })))
+const MostPickedPage = lazy(() => import('./pages/MostPickedPage').then(m => ({ default: m.MostPickedPage })))
+const LeaderboardPage = lazy(() => import('./pages/LeaderboardPage').then(m => ({ default: m.LeaderboardPage })))
+const AboutPage = lazy(() => import('./pages/AboutPage').then(m => ({ default: m.AboutPage })))
+const ContactPage = lazy(() => import('./pages/ContactPage').then(m => ({ default: m.ContactPage })))
+const PrivacyPage = lazy(() => import('./pages/PrivacyPage').then(m => ({ default: m.PrivacyPage })))
+const TermsPage = lazy(() => import('./pages/TermsPage').then(m => ({ default: m.TermsPage })))
 
 function AppRoutes() {
   const location = useLocation()
+  const shareParam = new URLSearchParams(location.search).get('s')
 
   useEffect(() => {
     if (location.hash) {
@@ -39,8 +41,9 @@ function AppRoutes() {
   }, [location.pathname, location.hash])
 
   return (
-    <Routes>
-        <Route path="/" element={<HomePage />} />
+    <Suspense fallback={<p role="status" className="p-6">Loading…</p>}>
+      <Routes>
+        <Route path="/" element={<HomePage key={location.search} shareParam={shareParam} />} />
         <Route path="/auth/callback" element={<AuthCallbackPage />} />
         <Route path="/login" element={<LoginPage />} />
         <Route path="/register" element={<RegisterPage />} />
@@ -64,6 +67,7 @@ function AppRoutes() {
           <Route path="users" element={<AdminUsersPage />} />
         </Route>
       </Routes>
+    </Suspense>
   )
 }
 
