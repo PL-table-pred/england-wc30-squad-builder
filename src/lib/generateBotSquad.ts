@@ -1,7 +1,7 @@
 import { PLAYERS } from '../data/players'
 import type { Formation, Player, SquadState } from '../types/player'
 import { MAX_SQUAD_SIZE, MIN_GOALKEEPERS } from '../types/player'
-import { autoAssignStartingXI, FORMATIONS } from '../utils/squadRules'
+import { createEmptyStartingXI, fitsKeeperRole, FORMATIONS, FORMATION_SLOTS } from '../utils/squadRules'
 import { encodeSquadToUrl } from '../utils/shareSquad'
 
 /** Higher weight = more likely to appear in bot squads. */
@@ -108,15 +108,33 @@ function pickCaptain(xiIds: string[], allPlayers: Player[]): string | null {
   return captain?.id ?? xiIds[0] ?? null
 }
 
+export function canGenerateBotSquad(pool: Player[]): boolean {
+  const keepers = pool.filter(player => player.position === 'GK').length
+  return keepers >= MIN_GOALKEEPERS && pool.length - keepers >= MAX_SQUAD_SIZE - MIN_GOALKEEPERS
+}
+
 /** Build a random but realistic complete squad for a QA bot. */
 export function generateBotSquadState(pool: Player[] = PLAYERS): SquadState {
+  if (!canGenerateBotSquad(pool)) throw new Error('Enable at least 3 goalkeepers and 23 outfield players')
   const formation = pickFormation()
   const composition = pickSquadComposition()
   const used = new Set<string>()
-  const selectedIds: string[] = []
+  // Choose the XI before filling the bench so the best fits are still available.
+  const startingXI = createEmptyStartingXI(formation)
+  const slots = [...FORMATION_SLOTS[formation]].sort((a, b) => a.subPositions.length - b.subPositions.length)
+  for (const slot of slots) {
+    const eligible = pool.filter(p => !used.has(p.id) && fitsKeeperRole(slot.id, p))
+    const matches = eligible.filter(p => slot.subPositions.includes(p.subPosition))
+    const choice = weightedPick(matches.length ? matches : eligible, p => PLAYER_WEIGHTS[p.id] ?? 1)
+    if (!choice) throw new Error('Insufficient eligible players for the starting XI')
+    used.add(choice.id)
+    startingXI[slot.id] = choice.id
+    composition[choice.position]--
+  }
+  const selectedIds = [...used]
 
   for (const position of ['GK', 'DEF', 'MID', 'FWD'] as const) {
-    const ids = pickPlayersForPosition(position, composition[position], used, pool)
+    const ids = pickPlayersForPosition(position, Math.min(composition[position], MAX_SQUAD_SIZE - selectedIds.length), used, pool)
     for (const id of ids) {
       selectedIds.push(id)
       used.add(id)
@@ -124,18 +142,13 @@ export function generateBotSquadState(pool: Player[] = PLAYERS): SquadState {
   }
 
   while (selectedIds.length < MAX_SQUAD_SIZE) {
-    const remaining = pool.filter((p) => !used.has(p.id))
+    const remaining = pool.filter(p => p.position !== 'GK' && !used.has(p.id))
     const choice = weightedPick(remaining, (p) => PLAYER_WEIGHTS[p.id] ?? 1)
-    if (!choice) break
+    if (!choice) throw new Error('Insufficient outfield players')
     selectedIds.push(choice.id)
     used.add(choice.id)
   }
 
-  const selectedPlayers = selectedIds
-    .map((id) => pool.find((p) => p.id === id))
-    .filter((p): p is Player => Boolean(p))
-
-  const startingXI = autoAssignStartingXI(formation, selectedPlayers)
   const xiIds = Object.values(startingXI).filter((id): id is string => Boolean(id))
   const captainId = pickCaptain(xiIds, pool)
 

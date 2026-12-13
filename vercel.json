@@ -4,16 +4,41 @@
   "framework": "vite",
   "rewrites": [
     {
-      "source": "/((?!api/|google[^/]+\\.html).*)",
+      "source": "/",
       "has": [
         {
           "type": "header",
           "key": "user-agent",
-          "value": "(?i).*(bot|crawler|spider|facebook|twitter|whatsapp|telegram|slack|discord|linkedin|embedly|pinterest|googlebot|bingpreview|facebot|ia_archiver).*"
+          "value": ".*([Bb]ot|[Cc]rawler|[Ss]pider|[Ff]acebook|[Tt]witter|[Ww]hats[Aa]pp|[Tt]elegram|[Ss]lack|[Dd]iscord|[Ll]inked[Ii]n|[Ee]mbedly|[Pp]interest|[Bb]ing[Pp]review|ia_archiver).*"
         }
       ],
       "destination": "/api/share-preview"
     },
-    { "source": "/((?!api/|google[^/]+\\.html).*)", "destination": "/index.html" }
+    {
+      "source": "/:page(leaderboard|stats|about|contact|privacy|terms|blog)",
+      "has": [
+        {
+          "type": "header",
+          "key": "user-agent",
+          "value": ".*([Bb]ot|[Cc]rawler|[Ss]pider|[Ff]acebook|[Tt]witter|[Ww]hats[Aa]pp|[Tt]elegram|[Ss]lack|[Dd]iscord|[Ll]inked[Ii]n|[Ee]mbedly|[Pp]interest|[Bb]ing[Pp]review|ia_archiver).*"
+        }
+      ],
+      "destination": "/api/share-preview?page=:page"
+    },
+    {
+      "source": "/blog/:slug",
+      "has": [
+        {
+          "type": "header",
+          "key": "user-agent",
+          "value": ".*([Bb]ot|[Cc]rawler|[Ss]pider|[Ff]acebook|[Tt]witter|[Ww]hats[Aa]pp|[Tt]elegram|[Ss]lack|[Dd]iscord|[Ll]inked[Ii]n|[Ee]mbedly|[Pp]interest|[Bb]ing[Pp]review|ia_archiver).*"
+        }
+      ],
+      "destination": "/api/share-preview?page=blog&slug=:slug"
+    },
+    {
+      "source": "/((?!api/|google[^/]+\\.html).*)",
+      "destination": "/index.html"
+    }
   ]
 }

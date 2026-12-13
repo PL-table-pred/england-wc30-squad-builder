@@ -1,12 +1,14 @@
 import assert from 'node:assert/strict'
-import { readFileSync } from 'node:fs'
+import { readFileSync, readdirSync } from 'node:fs'
 import test from 'node:test'
 import { PGlite } from '@electric-sql/pglite'
 import { createServer } from 'vite'
 
 const sql = file => readFileSync('supabase/migrations/' + file + '.sql', 'utf8')
 const schema = sql('20260530170000_england30_complete_schema')
-const migration = sql('20261212000000_validate_predictions')
+const migration = readdirSync('supabase/migrations')
+  .filter(name => name.endsWith('_prediction_catalog.sql') || name.endsWith('_validate_predictions.sql'))
+  .sort().map(name => sql(name.slice(0, -4))).join('\n')
 
 test('leaderboard writes enforce the builder rules in PostgreSQL', async t => {
   const db = new PGlite()
@@ -20,12 +22,6 @@ test('leaderboard writes enforce the builder rules in PostgreSQL', async t => {
   const { FORMATION_SLOTS } = await server.ssrLoadModule('/src/utils/squadRules.ts')
   const { encodeSquadToUrl } = await server.ssrLoadModule('/src/utils/shareSquad.ts')
   const catalog = Object.fromEntries(PLAYERS.map(p => [p.id, p.position]))
-  assert.deepEqual(JSON.parse(migration.split('$pool$')[1]), catalog)
-  const shapes = JSON.parse(migration.split('$slots$')[1])
-  for (const [f, slots] of Object.entries(FORMATION_SLOTS)) {
-    assert.deepEqual(shapes[f], slots.map(slot => slot.id))
-  }
-
   // Load the actual table, policies and submission RPC without Supabase Auth.
   await db.exec(`
     CREATE ROLE anon;
@@ -37,6 +33,11 @@ test('leaderboard writes enforce the builder rules in PostgreSQL', async t => {
     ${migration}
     SET ROLE anon;
   `)
+  const rules = (await db.query('SELECT public.prediction_catalog() AS rules')).rows[0].rules
+  assert.deepEqual(rules.positions, catalog)
+  const shapes = rules.slots
+  assert.deepEqual(shapes, Object.fromEntries(Object.entries(FORMATION_SLOTS).map(([f, slots]) =>
+    [f, slots.map(slot => slot.id)])))
   const ids = pos => PLAYERS.filter(p => (p.position === 'GK') === pos).map(p => p.id)
   const s = [...ids(true).slice(0, 3), ...ids(false).slice(0, 23)]
   const submit = async param => (await db.query('SELECT public.submit_squad_prediction($1) AS id', [param])).rows[0].id
@@ -51,6 +52,11 @@ test('leaderboard writes enforce the builder rules in PostgreSQL', async t => {
   const cp = [{ i: 'custom:test', n: 'José Test', p: 'GK', sp: 'GK' }]
   const custom = { ...base, cp, s: s.with(1, cp[0].i) }
   assert.ok(await submit(encode(custom)))
+  const alias = PLAYERS.find(player => player.id === s[0]).name.toUpperCase()
+  await assert.rejects(submit(encode({ ...custom, cp: [{ ...cp[0], n: alias }] })), /duplicate/)
+  const pair = { ...base, s: s.with(1, cp[0].i).with(2, 'custom:two'),
+    cp: [...cp, { ...cp[0], i: 'custom:two', n: 'JOSE   TEST' }] }
+  await assert.rejects(submit(encode(pair)), /duplicate/)
   const { xi } = base
   for (const [patch, error] of [
     [{ s: s.slice(1) }, /26 different/],
@@ -61,6 +67,8 @@ test('leaderboard writes enforce the builder rules in PostgreSQL', async t => {
     [{ f: 'unknown' }, /formation/], [{ xi: {} }, /11 positions/],
     [{ xi: { ...xi, gk: s[3] } }, /11 positions/],
     [{ xi: { ...xi, gk: 'unknown' } }, /11 positions/],
+    [{ xi: { ...xi, gk: s[13] } }, /one goalkeeper/],
+    [{ xi: { ...xi, [Object.keys(xi)[1]]: s[1] } }, /one goalkeeper/],
     [{ xi: { ...xi, extra: s[1] } }, /11 positions/],
     [{ ...custom, cp: [...cp, ...cp] }, /custom player/],
     [{ ...custom, cp: [{ ...cp[0], sp: 'CB' }] }, /custom player/],

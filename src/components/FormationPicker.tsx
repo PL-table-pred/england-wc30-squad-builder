@@ -13,6 +13,7 @@ export function FormationPicker({ squad }: FormationPickerProps) {
       {FORMATIONS.map((formation: Formation) => (
         <button
           key={formation}
+          aria-pressed={squad.state.formation === formation}
           type="button"
           onClick={() => squad.setFormation(formation)}
           className={[

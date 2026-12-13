@@ -1,4 +1,4 @@
-import { resolveSquadPlayer, normalizePlayerName } from '../lib/customPlayers'
+import { squadPlayerIdentity, resolveSquadPlayer, normalizePlayerName } from '../lib/customPlayers'
 import { PLAYERS_BY_ID } from '../data/players'
 import type { Position, SquadState } from '../types/player'
 import { getBenchIds, getStartingXIIds } from './squadScore'
@@ -30,10 +30,7 @@ export interface PickAggregationResult {
 }
 
 function pickKey(state: SquadState, playerId: string): string {
-  const player = resolveSquadPlayer(playerId, state.customPlayers ?? {})
-  if (!player) return playerId
-  if (player.isCustom) return `name:${normalizePlayerName(player.name)}`
-  return player.id
+  return squadPlayerIdentity(playerId, state.customPlayers)
 }
 
 function displayNameForKey(key: string, state: SquadState): string {
@@ -142,7 +139,7 @@ export function aggregateSquads(
     .sort((a, b) => b.asCaptain - a.asCaptain)
 
   return {
-    totalSubmissions: squads.length,
+    totalSubmissions,
     humanSubmissions,
     botSubmissions,
     players,

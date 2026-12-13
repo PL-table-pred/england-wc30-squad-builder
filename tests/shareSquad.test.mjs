@@ -19,6 +19,10 @@ const custom = { i: 'custom:abc', n: 'José Test', p: 'MID', sp: 'CM' }
 const base = { f: '4-3-3', s: [gk, custom.i], xi: { gk }, c: custom.i, cp: [custom] }
 const encode = obj => Buffer.from(JSON.stringify(obj)).toString('base64')
 
+const { default: preview } = await load('/api/share-preview.ts')
+const { default: image } = await load('/api/og.ts')
+const request = query => new Request('https://lionxi.co/api/share-preview?' + query)
+
 test('partial drafts and Unicode custom picks work in both previews', () => {
   const state = decode(encode(base))
   assert.equal(state.startingXI.gk, gk)
@@ -56,4 +60,46 @@ test('both previews reject malformed links, rosters, lineups and custom data', (
     assert.equal(decode(value), null)
     assert.equal(meta(value), null)
   }
+})
+
+test('public pages have individual previews on the canonical domain', async () => {
+  for (const page of ['stats', 'leaderboard', 'about', 'privacy', 'terms', 'contact', 'blog']) {
+    const req = request('page=' + page + '&origin=https://example.com&s=bad')
+    const html = await (await preview(req)).text()
+    assert.ok(html.includes('property="og:url" content="https://lionxi.co/' + page + '"'))
+    assert.ok(html.includes('https://lionxi.co/api/og?page=' + page))
+    assert.doesNotMatch(html, /example\.com|s=bad|http-equiv="refresh"/)
+    const svg = await (await image(req)).text()
+    assert.ok(svg.includes(html.match(/<title>(.*?)<\/title>/)[1]))
+  }
+})
+
+test('only valid squad links are retained in social metadata', async () => {
+  const valid = encodeURIComponent(encode(base))
+  const html = await (await preview(request('s=' + valid))).text()
+  assert.ok(html.includes('https://lionxi.co/?s=' + valid))
+  assert.ok(html.includes(custom.n))
+  const fallback = await (await preview(request('s=broken'))).text()
+  assert.doesNotMatch(fallback, /broken/)
+})
+
+test('blog cards escape published text and fall back safely for unavailable posts', async t => {
+  const original = process.env
+  process.env = { ...original, VITE_SUPABASE_URL: 'https://test.invalid', VITE_SUPABASE_ANON_KEY: 'test' }
+  t.after(() => { process.env = original })
+  const post = { slug: 'test-post', title: 'A & B', excerpt: '"><script>', published: true }
+  const fetch = t.mock.method(globalThis, 'fetch', async (_, options) => {
+    assert.equal(JSON.parse(options.body).p_slug, post.slug)
+    return Response.json(post)
+  })
+  const req = request('page=blog&slug=test-post')
+  const html = await (await preview(req)).text()
+  assert.match(html, /<title>A &amp; B<\/title>/)
+  assert.match(html, /&quot;&gt;&lt;script&gt;/)
+  assert.match(html, /og:type" content="article"/)
+  assert.match(html, /lionxi.co\/blog\/test-post/)
+  post.published = false
+  assert.doesNotMatch(await (await preview(req)).text(), /A &amp; B/)
+  await preview(request('page=blog&slug=../invalid'))
+  assert.equal(fetch.mock.callCount(), 2)
 })

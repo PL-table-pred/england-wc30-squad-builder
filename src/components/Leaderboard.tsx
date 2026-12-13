@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { useSiteFeatures } from '../contexts/SiteFeaturesContext'
 import { buildSquadUrl, decodeSquadFromUrl } from '../utils/shareSquad'
@@ -22,18 +22,30 @@ export function Leaderboard({ refreshKey = 0 }: LeaderboardProps) {
   const [entries, setEntries] = useState<LeaderboardEntry[]>([])
   const [reference, setReference] = useState<ReferenceSquadRow | null>(null)
   const [loading, setLoading] = useState(true)
+  const [failed, setFailed] = useState(false)
   const configured = isSupabaseConfigured()
 
+  const latest = useRef(0)
   const load = useCallback(async () => {
+    const request = ++latest.current
     if (!configured) {
       setLoading(false)
       return
     }
     setLoading(true)
-    const result = await fetchLeaderboard(15)
-    setEntries(result.entries)
-    setReference(result.reference)
-    setLoading(false)
+    setFailed(false)
+    try {
+      const result = await fetchLeaderboard(15)
+      if (request !== latest.current) return
+      setEntries(result.entries)
+      setReference(result.reference)
+    } catch {
+      if (request !== latest.current) return
+      setReference(null)
+      setFailed(true)
+    } finally {
+      if (request === latest.current) setLoading(false)
+    }
   }, [configured])
 
   useEffect(() => {
@@ -78,12 +90,19 @@ export function Leaderboard({ refreshKey = 0 }: LeaderboardProps) {
         </div>
       </div>
 
+      {siteSettings.submissions_locked && (
+        <p role="status" className="mt-3 rounded-lg bg-amber-50 p-3 text-sm text-amber-900">
+          Leaderboard submissions are closed. You can still view the rankings.
+        </p>
+      )}
       <div className="mt-3 rounded-lg bg-slate-50 px-3 py-2 text-xs text-slate-500">
         10 pts per matching starter · 5 pts per matching bench player · 30 pts for correct captain
       </div>
 
       {loading ? (
         <p className="mt-4 text-sm text-slate-400">Loading leaderboard…</p>
+      ) : failed ? (
+        <p role="alert">Could not load the complete leaderboard. Please try again.</p>
       ) : !reference ? (
         <p className="mt-4 text-sm text-slate-400">
           Reference squad not set yet — leaderboard scoring will begin once published.

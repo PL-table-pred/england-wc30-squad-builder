@@ -1,3 +1,4 @@
+import { PLAYERS_BY_ID } from '../src/data/players'
 import { decodeSquadFromUrl } from '../src/utils/shareSquad'
 
 export interface SquadShareMeta {
@@ -24,10 +25,7 @@ export function decodeSquadParam(encoded: string): SquadShareMeta | null {
 }
 
 function labelForId(id: string, customById: Map<string, string>): string {
-  if (customById.has(id)) return customById.get(id)!
-  if (id.startsWith('custom:')) return 'Custom pick'
-  const slug = id.split('-').pop() ?? id
-  return slug.charAt(0).toUpperCase() + slug.slice(1)
+  return customById.get(id) ?? PLAYERS_BY_ID[id]?.name ?? 'Custom pick'
 }
 
 export function escapeXml(value: string): string {
@@ -36,4 +34,73 @@ export function escapeXml(value: string): string {
     .replace(/</g, '&lt;')
     .replace(/>/g, '&gt;')
     .replace(/"/g, '&quot;')
+}
+
+const pages = new Map([
+  ['leaderboard', ['Squad leaderboard', 'Compare England squad predictions and see how fans rank.']],
+  ['stats', ['Most picked players', 'See which England players fans pick most often for 2030.']],
+  ['blog', ['LionXI blog', 'Read about England players and World Cup squad predictions.']],
+  ['about', ['About LionXI', 'Learn how the England 2030 squad builder works.']],
+  ['contact', ['Contact LionXI', 'Send feedback or report a problem with the squad builder.']],
+  ['privacy', ['Privacy policy', 'How LionXI handles your data and saved predictions.']],
+  ['terms', ['Terms of use', 'Read the terms for using LionXI and sharing predictions.']],
+])
+
+// Vercel Edge exposes configured environment variables through process.env.
+declare const process: { env: { VITE_SUPABASE_URL?: string; VITE_SUPABASE_ANON_KEY?: string } }
+
+async function publishedPost(slug: string) {
+  const url = process.env.VITE_SUPABASE_URL
+  const key = process.env.VITE_SUPABASE_ANON_KEY
+  if (!url || !key) return null
+  try {
+    const response = await fetch(url + '/rest/v1/rpc/get_published_blog_post', {
+      method: 'POST',
+      headers: { apikey: key, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ p_slug: slug }),
+      signal: AbortSignal.timeout(2000),
+    })
+    if (!response.ok) return null
+    const post = await response.json()
+    if (post?.published === true && post.slug === slug && typeof post.title === 'string') {
+      return { title: post.title, excerpt: typeof post.excerpt === 'string' ? post.excerpt : '' }
+    }
+  } catch {
+    // Keep the blog preview available when the content service is offline.
+  }
+  return null
+}
+
+export async function previewMeta(params: URLSearchParams) {
+  const page = params.get('page') ?? ''
+  const entry = pages.get(page)
+  if (entry) {
+    const slug = params.get('slug') ?? ''
+    const article = page === 'blog' && slug.length <= 200 && /^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(slug)
+    const post = article ? await publishedPost(slug) : null
+    return {
+      title: post?.title || entry[0],
+      description: post?.excerpt || entry[1],
+      path: '/' + page + (article ? '/' + slug : ''),
+      imageQuery: '?page=' + page + (article ? '&slug=' + slug : ''),
+      type: post ? 'article' : 'website',
+      squad: null,
+    }
+  }
+
+  const encoded = params.get('s')
+  const squad = encoded ? decodeSquadParam(encoded) : null
+  const query = squad && encoded ? '?s=' + encodeURIComponent(encoded) : ''
+  return {
+    title: squad
+      ? `England WC '30 squad · ${squad.formation}${squad.captainLabel ? ' · C: ' + squad.captainLabel : ''}`
+      : "England WC '30 Squad Builder",
+    description: squad
+      ? `${squad.playerCount}/26 players selected for England at the 2030 World Cup. View this squad on LionXI.`
+      : 'Build your predicted England squad for the 2030 FIFA World Cup. Pick 26 players, set your XI, and share.',
+    path: '/' + query,
+    imageQuery: query,
+    type: 'website',
+    squad,
+  }
 }

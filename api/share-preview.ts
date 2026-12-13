@@ -1,4 +1,4 @@
-import { decodeSquadParam } from './squadMeta'
+import { previewMeta } from './squadMeta'
 
 export const config = {
   runtime: 'edge',
@@ -15,27 +15,9 @@ function escapeHtml(value: string): string {
 }
 
 export default async function handler(request: Request) {
-  const url = new URL(request.url)
-  const origin = url.searchParams.get('origin') ?? DEFAULT_ORIGIN
-  const squadParam = url.searchParams.get('s')
-
-  const meta = squadParam ? decodeSquadParam(squadParam) : null
-
-  const title = meta
-    ? `England WC '30 squad · ${meta.formation}${meta.captainLabel ? ` · C: ${meta.captainLabel}` : ''}`
-    : "England WC '30 Squad Builder"
-
-  const description = meta
-    ? `${meta.playerCount}-man England prediction for the 2030 World Cup. See the full squad on the builder.`
-    : 'Build your predicted England squad for the 2030 FIFA World Cup. Pick 26 players, set your XI, and share.'
-
-  const ogImage = squadParam
-    ? `${origin}/api/og?s=${encodeURIComponent(squadParam)}`
-    : `${origin}/api/og`
-
-  const pageUrl = squadParam
-    ? `${origin}/?s=${encodeURIComponent(squadParam)}`
-    : origin
+  const { title, description, path, imageQuery, type } = await previewMeta(new URL(request.url).searchParams)
+  const pageUrl = DEFAULT_ORIGIN + path
+  const ogImage = DEFAULT_ORIGIN + '/api/og' + imageQuery
 
   const html = `<!DOCTYPE html>
 <html lang="en">
@@ -43,7 +25,7 @@ export default async function handler(request: Request) {
   <meta charset="utf-8" />
   <title>${escapeHtml(title)}</title>
   <meta name="description" content="${escapeHtml(description)}" />
-  <meta property="og:type" content="website" />
+  <meta property="og:type" content="${type}" />
   <meta property="og:site_name" content="England WC '30 Squad Builder" />
   <meta property="og:title" content="${escapeHtml(title)}" />
   <meta property="og:description" content="${escapeHtml(description)}" />
@@ -55,7 +37,7 @@ export default async function handler(request: Request) {
   <meta name="twitter:title" content="${escapeHtml(title)}" />
   <meta name="twitter:description" content="${escapeHtml(description)}" />
   <meta name="twitter:image" content="${escapeHtml(ogImage)}" />
-  <meta http-equiv="refresh" content="0;url=${escapeHtml(pageUrl)}" />
+  <link rel="canonical" href=${escapeHtml(pageUrl)}" />
 </head>
 <body>
   <p><a href="${escapeHtml(pageUrl)}">${escapeHtml(title)}</a></p>

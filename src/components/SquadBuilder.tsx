@@ -89,6 +89,7 @@ export function SquadBuilder({ squad }: SquadBuilderProps) {
           {tabs.map((tab) => (
             <button
               key={tab.id}
+              aria-pressed={mobileTab === tab.id}
               type="button"
               onClick={() => setMobileTab(tab.id)}
               className={[

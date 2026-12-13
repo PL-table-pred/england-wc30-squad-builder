@@ -1,4 +1,4 @@
-import { generateBotSquadParam } from './generateBotSquad'
+import { canGenerateBotSquad, generateBotSquadParam } from './generateBotSquad'
 import { filterPlayersBySettings } from './playerPool'
 import { pickUniqueQaPersonas } from './qaDisplayNames'
 import { fetchPublicSiteSettings } from './siteSettings'
@@ -41,6 +41,9 @@ export async function seedQaBots(
   const personas = pickUniqueQaPersonas(safeCount)
   const settings = await fetchPublicSiteSettings()
   const pool = filterPlayersBySettings(settings)
+  if (!canGenerateBotSquad(pool)) {
+    return { ok: false, error: 'Enable at least 3 goalkeepers and 23 outfield players before creating bots.' }
+  }
   const payload = personas.map((persona) => ({
     bot_name: persona.displayName,
     squad_param: generateBotSquadParam(pool),

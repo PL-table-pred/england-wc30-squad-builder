@@ -1,4 +1,4 @@
-import { decodeSquadParam, escapeXml } from './squadMeta'
+import { previewMeta, escapeXml } from './squadMeta'
 
 export const config = {
   runtime: 'edge',
@@ -13,15 +13,15 @@ function truncate(text: string, max: number): string {
 
 export default async function handler(request: Request) {
   const { searchParams } = new URL(request.url)
-  const squadParam = searchParams.get('s')
-  const meta = squadParam ? decodeSquadParam(squadParam) : null
-
-  const title = meta ? `England WC '30 · ${meta.formation}` : "England WC '30 Squad Builder"
-  const subtitle = meta
+  const preview = await previewMeta(searchParams)
+  const meta = preview.squad
+  const isPage = preview.path !== '/' && !meta
+  const title = meta ? `England WC '30 · ${meta.formation}` : preview.title
+  const subtitle = isPage ? preview.description : meta
     ? `${meta.playerCount}/26 players${meta.captainLabel ? ` · Captain: ${meta.captainLabel}` : ''}`
     : 'Build & share your 2030 Three Lions squad prediction'
 
-  const starters = meta?.starterLabels.length
+  const starters = isPage ? 'LionXI · England 2030' : meta?.starterLabels.length
     ? meta.starterLabels.join(' · ')
     : 'Pick 26 players · Choose formation · Share your link'
 

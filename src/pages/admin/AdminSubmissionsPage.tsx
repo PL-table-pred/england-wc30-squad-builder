@@ -18,9 +18,13 @@ export function AdminSubmissionsPage() {
 
   const load = useCallback(async () => {
     setLoading(true)
-    const data = await fetchAllPredictions()
-    setRows(data)
-    setLoading(false)
+    try {
+      setRows(await fetchAllPredictions())
+    } catch {
+      setStatus('Could not load all submissions.')
+    } finally {
+      setLoading(false)
+    }
   }, [])
 
   useEffect(() => {

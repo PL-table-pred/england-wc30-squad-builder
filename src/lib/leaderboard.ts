@@ -1,4 +1,4 @@
-import { decodeSquadFromUrl } from '../utils/shareSquad'
+import { decodeCompletePrediction } from '../utils/shareSquad'
 import { calculateSquadScore } from '../utils/squadScore'
 import {
   getSupabase,
@@ -18,10 +18,7 @@ export async function fetchReferenceSquad(): Promise<ReferenceSquadRow | null> {
     .eq('id', 1)
     .maybeSingle()
 
-  if (error) {
-    console.error('Reference squad fetch failed:', error.message)
-    return null
-  }
+  if (error) throw new Error(error.message)
 
   return data
 }
@@ -30,17 +27,22 @@ export async function fetchAllPredictions(): Promise<SquadPredictionRow[]> {
   const supabase = getSupabase()
   if (!supabase) return []
 
-  const { data, error } = await supabase
-    .from('squad_predictions')
-    .select('id, squad_param, view_count, created_at, is_bot, bot_name')
-    .order('created_at', { ascending: false })
-
-  if (error) {
-    console.error('Predictions fetch failed:', error.message)
-    return []
+  // A server-side row cap may be lower than our requested page size.
+  // Use the immutable primary key as a cursor until the server returns no rows.
+  const rows: SquadPredictionRow[] = []
+  let after: string | undefined
+  while (true) {
+    const query = supabase.from('squad_predictions')
+      .select('id, squad_param, view_count, created_at, is_bot, bot_name')
+      .order('id').limit(500)
+    if (after) query.gt('id', after)
+    const { data, error } = await query
+    if (error) throw new Error(error.message)
+    if (!data?.length) break
+    rows.push(...data)
+    after = data[data.length - 1].id
   }
-
-  return data ?? []
+  return rows.sort((a, b) => Date.parse(b.created_at) - Date.parse(a.created_at))
 }
 
 export async function fetchLeaderboard(limit = 20): Promise<{
@@ -48,21 +50,21 @@ export async function fetchLeaderboard(limit = 20): Promise<{
   reference: ReferenceSquadRow | null
 }> {
   const reference = await fetchReferenceSquad()
-  const predictions = await fetchAllPredictions()
 
   if (!reference) {
     return { entries: [], reference: null }
   }
 
-  const referenceState = decodeSquadFromUrl(reference.squad_param)
+  const referenceState = decodeCompletePrediction(reference.squad_param)
   if (!referenceState) {
-    return { entries: [], reference }
+    throw new Error('The reference squad is incomplete')
   }
 
+  const predictions = await fetchAllPredictions()
   const entries: LeaderboardEntry[] = []
 
   for (const row of predictions) {
-    const predictionState = decodeSquadFromUrl(row.squad_param)
+    const predictionState = decodeCompletePrediction(row.squad_param)
     if (!predictionState) continue
 
     entries.push({
@@ -127,27 +129,27 @@ export async function incrementSquadViews(squadParam: string): Promise<void> {
     p_squad_param: squadParam,
   })
 
-  if (error) {
-    console.error('View increment failed:', error.message)
-  }
+  if (error) throw new Error(error.message)
 }
 
-export function trackSquadViewFromUrl(): void {
+const pendingViews = new Set<string>()
+
+export async function trackSquadViewFromUrl(): Promise<void> {
   if (!isSupabaseConfigured()) return
+  const squadParam = new URLSearchParams(window.location.search).get('s')
+  if (!squadParam || pendingViews.has(squadParam)) return
 
-  const params = new URLSearchParams(window.location.search)
-  const squadParam = params.get('s')
-  if (!squadParam) return
-
-  const sessionKey = `squad-viewed:${squadParam.slice(0, 64)}`
+  pendingViews.add(squadParam)
   try {
-    if (sessionStorage.getItem(sessionKey)) return
-    sessionStorage.setItem(sessionKey, '1')
+    // Hash the full payload so similar squads have distinct keys without storing names.
+    const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(squadParam))
+    const key = 'squad-viewed:' + btoa(String.fromCharCode(...new Uint8Array(digest)))
+    if (sessionStorage.getItem(key)) return
+    await incrementSquadViews(squadParam)
+    sessionStorage.setItem(key, '1')
   } catch {
-    // Skip view tracking when browser storage is blocked.
-    return
+    // Analytics are optional. A failed request can be retried on the next visit.
+  } finally {
+    pendingViews.delete(squadParam)
   }
-
-  void incrementSquadViews(squadParam)
 }
-

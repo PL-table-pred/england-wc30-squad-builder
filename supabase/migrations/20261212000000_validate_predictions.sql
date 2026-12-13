@@ -5,285 +5,10 @@ REVOKE INSERT, UPDATE ON public.squad_predictions FROM PUBLIC, anon, authenticat
 CREATE OR REPLACE FUNCTION public.validate_prediction_write()
 RETURNS trigger LANGUAGE plpgsql SET search_path = pg_catalog AS $$
 DECLARE
-  -- Snapshots of PLAYERS and FORMATION_SLOTS. Update in a new migration when these change.
-  catalog CONSTANT jsonb := $pool${
-  "gk-trafford": "GK",
-  "gk-beadle": "GK",
-  "gk-ramsdale": "GK",
-  "gk-henderson": "GK",
-  "gk-pickford": "GK",
-  "gk-woodman": "GK",
-  "gk-sharman-lowe": "GK",
-  "gk-simkin": "GK",
-  "gk-setford": "GK",
-  "gk-bernal": "GK",
-  "gk-hooper": "GK",
-  "gk-moody": "GK",
-  "def-guehi": "DEF",
-  "def-colwill": "DEF",
-  "def-quansah": "DEF",
-  "def-stones": "DEF",
-  "def-konsa": "DEF",
-  "def-chalobah": "DEF",
-  "def-cresswell": "DEF",
-  "def-anderson": "DEF",
-  "def-livramento": "DEF",
-  "def-james": "DEF",
-  "def-alexander-arnold": "DEF",
-  "def-white": "DEF",
-  "def-lewis": "DEF",
-  "def-shaw": "DEF",
-  "def-hall": "DEF",
-  "def-lewis-skelly": "DEF",
-  "def-gilchrist": "DEF",
-  "def-oreilly": "DEF",
-  "def-trippier": "DEF",
-  "def-wan-bissaka": "DEF",
-  "def-harwood-bellis": "DEF",
-  "def-spence": "DEF",
-  "def-edwards": "DEF",
-  "def-egan-riley": "DEF",
-  "def-norton-cuffy": "DEF",
-  "def-acheampong": "DEF",
-  "def-alleyne": "DEF",
-  "def-nelson": "DEF",
-  "def-phillips": "DEF",
-  "def-small": "DEF",
-  "def-benamar": "DEF",
-  "def-braithwaite": "DEF",
-  "def-emenalo": "DEF",
-  "def-hardy": "DEF",
-  "def-headley": "DEF",
-  "def-helafu": "DEF",
-  "def-kukonki": "DEF",
-  "def-mills": "DEF",
-  "mid-bellingham": "MID",
-  "mid-rice": "MID",
-  "mid-foden": "MID",
-  "mid-palmer": "MID",
-  "mid-mainoo": "MID",
-  "mid-wharton": "MID",
-  "mid-gallagher": "MID",
-  "mid-elliott": "MID",
-  "mid-gibbs-white": "MID",
-  "mid-eze": "MID",
-  "mid-jones": "MID",
-  "mid-anderson": "MID",
-  "mid-maddison": "MID",
-  "mid-bellingham-jobe": "MID",
-  "mid-cook": "MID",
-  "mid-henderson": "MID",
-  "mid-gray": "MID",
-  "mid-nwaneri": "MID",
-  "mid-alex-scott": "MID",
-  "mid-mount": "MID",
-  "mid-phillips": "MID",
-  "mid-hackney": "MID",
-  "mid-hinshelwood": "MID",
-  "mid-morton": "MID",
-  "mid-fisher": "MID",
-  "mid-peck": "MID",
-  "mid-gorman": "MID",
-  "mid-howell": "MID",
-  "mid-ibrahim": "MID",
-  "mid-miles": "MID",
-  "mid-page": "MID",
-  "mid-walsh": "MID",
-  "fwd-saka": "FWD",
-  "fwd-madueke": "FWD",
-  "fwd-gordon": "FWD",
-  "fwd-bowen": "FWD",
-  "fwd-watkins": "FWD",
-  "fwd-kane": "FWD",
-  "fwd-toney": "FWD",
-  "fwd-solanke": "FWD",
-  "fwd-delap": "FWD",
-  "fwd-gittens": "FWD",
-  "fwd-scarlett": "FWD",
-  "fwd-lankshear": "FWD",
-  "fwd-wilson": "FWD",
-  "fwd-barnes": "FWD",
-  "fwd-amo-ameyaw": "FWD",
-  "fwd-sterling": "FWD",
-  "fwd-rashford": "FWD",
-  "fwd-nketiah": "FWD",
-  "fwd-broja": "FWD",
-  "fwd-hutchinson": "FWD",
-  "fwd-iling-jnr": "FWD",
-  "fwd-mcatee": "FWD",
-  "fwd-rowe": "FWD",
-  "fwd-stansfield": "FWD",
-  "fwd-dibling": "FWD",
-  "fwd-esse": "FWD",
-  "fwd-george": "FWD",
-  "fwd-king": "FWD",
-  "fwd-mubama": "FWD",
-  "fwd-fellows": "FWD",
-  "fwd-ezenwata": "FWD",
-  "fwd-heskey": "FWD",
-  "fwd-mcaidoo": "FWD",
-  "fwd-monga": "FWD",
-  "fwd-rodriguez": "FWD",
-  "fwd-thompson": "FWD"
-}$pool$;
-  formations CONSTANT jsonb := $slots${
-  "3-4-3": [
-    "gk",
-    "cb1",
-    "cb2",
-    "cb3",
-    "lwb",
-    "cm1",
-    "cm2",
-    "rwb",
-    "lw",
-    "st",
-    "rw"
-  ],
-  "3-4-2-1": [
-    "gk",
-    "cb1",
-    "cb2",
-    "cb3",
-    "lwb",
-    "cm1",
-    "cm2",
-    "rwb",
-    "lf",
-    "rf",
-    "st"
-  ],
-  "3-5-2": [
-    "gk",
-    "cb1",
-    "cb2",
-    "cb3",
-    "lwb",
-    "cm1",
-    "cm2",
-    "cm3",
-    "rwb",
-    "st1",
-    "st2"
-  ],
-  "4-4-2": [
-    "gk",
-    "lb",
-    "cb1",
-    "cb2",
-    "rb",
-    "lm",
-    "cm1",
-    "cm2",
-    "rm",
-    "st1",
-    "st2"
-  ],
-  "4-5-1": [
-    "gk",
-    "lb",
-    "cb1",
-    "cb2",
-    "rb",
-    "lm",
-    "cm1",
-    "cm2",
-    "cm3",
-    "rm",
-    "st"
-  ],
-  "4-3-3": [
-    "gk",
-    "lb",
-    "cb1",
-    "cb2",
-    "rb",
-    "cm1",
-    "cm2",
-    "cm3",
-    "lw",
-    "st",
-    "rw"
-  ],
-  "4-2-3-1": [
-    "gk",
-    "lb",
-    "cb1",
-    "cb2",
-    "rb",
-    "cdm1",
-    "cdm2",
-    "lam",
-    "cam",
-    "ram",
-    "st"
-  ],
-  "4-1-4-1": [
-    "gk",
-    "lb",
-    "cb1",
-    "cb2",
-    "rb",
-    "cdm",
-    "lm",
-    "cm1",
-    "cm2",
-    "rm",
-    "st"
-  ],
-  "4-3-1-2": [
-    "gk",
-    "lb",
-    "cb1",
-    "cb2",
-    "rb",
-    "cm1",
-    "cm2",
-    "cm3",
-    "cam",
-    "st1",
-    "st2"
-  ],
-  "5-4-1": [
-    "gk",
-    "lwb",
-    "cb1",
-    "cb2",
-    "cb3",
-    "rwb",
-    "lm",
-    "cm1",
-    "cm2",
-    "rm",
-    "st"
-  ],
-  "5-3-2": [
-    "gk",
-    "lwb",
-    "cb1",
-    "cb2",
-    "cb3",
-    "rwb",
-    "cm1",
-    "cm2",
-    "cm3",
-    "st1",
-    "st2"
-  ],
-  "5-2-3": [
-    "gk",
-    "lwb",
-    "cb1",
-    "cb2",
-    "cb3",
-    "rwb",
-    "cm1",
-    "cm2",
-    "lw",
-    "st",
-    "rw"
-  ]
-}$slots$;
+  rules CONSTANT jsonb := public.prediction_catalog();
+  catalog CONSTANT jsonb := rules->'positions';
+  formations CONSTANT jsonb := rules->'slots';
+  catalog_id text;
   payload jsonb;
   roster jsonb;
   lineup jsonb;
@@ -320,11 +45,18 @@ BEGIN
   END IF;
 
   FOR item IN SELECT value FROM jsonb_array_elements(custom) LOOP
-    player_name := lower(trim(regexp_replace(item->>'n', '[[:space:]]+', ' ', 'g')));
+    -- Match the builder's case, accent, apostrophe and whitespace handling.
+    player_name := lower(trim(regexp_replace(
+      translate(regexp_replace(normalize(item->>'n', NFD), U&'[\0300-\036f]', '', 'g'), '''`’', ''),
+      '[[:space:]]+', ' ', 'g')));
+    catalog_id := rules->'names'->>player_name;
     IF jsonb_typeof(item->'i') IS DISTINCT FROM 'string'
        OR item->>'i' !~ '^custom:[a-zA-Z0-9_-]+$'
        OR NOT (roster ? (item->>'i')) OR positions ? (item->>'i')
        OR jsonb_typeof(item->'n') IS DISTINCT FROM 'string'
+       OR (catalog_id IS NOT NULL AND (
+         roster ? catalog_id OR (catalog->>catalog_id = 'GK') <> (item->>'p' = 'GK')
+       ))
        OR player_name = '' OR player_name = ANY(names)
        OR (item->>'p') IS DISTINCT FROM (CASE
           WHEN item->>'sp' = 'GK' THEN 'GK'
@@ -352,6 +84,12 @@ BEGIN
      OR (SELECT count(DISTINCT value) FROM jsonb_each(lineup)
          WHERE slots ? key AND roster @> jsonb_build_array(value)) <> 11 THEN
     RAISE EXCEPTION 'Fill all 11 positions with different squad players';
+  END IF;
+  IF EXISTS (
+    SELECT FROM jsonb_each_text(lineup)
+    WHERE (key = 'gk') <> (positions->>value = 'GK')
+  ) THEN
+    RAISE EXCEPTION 'Start one goalkeeper in goal and ten outfield players';
   END IF;
   RETURN NEW;
 END;

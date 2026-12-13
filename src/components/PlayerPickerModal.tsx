@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { useSiteFeatures } from '../contexts/SiteFeaturesContext'
 import { inferPositionForSlot } from '../lib/customPlayers'
 import type { Position, SubPosition } from '../types/player'
@@ -52,21 +52,32 @@ export function PlayerPickerModal({
     }
   }, [open, slotSubPositions])
 
-  useEffect(() => {
-    if (!open) return
-    const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') onClose()
+  const dialog = useRef<HTMLDialogElement>(null)
+  const titleId = useId()
+  useLayoutEffect(() => {
+    const node = dialog.current
+    if (!open || !node) return
+    const opener = document.activeElement
+    const previousOverflow = document.body.style.overflow
+    document.body.style.overflow = 'hidden'
+    node.showModal()
+    node.querySelector('input')?.focus()
+    return () => {
+      node.close()
+      document.body.style.overflow = previousOverflow
+      if (opener instanceof HTMLElement) opener.focus({ preventScroll: true })
     }
-    window.addEventListener('keydown', onKeyDown)
-    return () => window.removeEventListener('keydown', onKeyDown)
-  }, [open, onClose])
+  }, [open])
 
   const trimmedSearch = search.trim().toLowerCase()
 
   const playersBySection = useMemo(() => {
     const map = new Map<Position, typeof availablePlayers>()
+    const pool = slotSubPositions
+      ? [...availablePlayers, ...Object.values(squad.state.customPlayers ?? {})]
+      : availablePlayers
     for (const section of POSITION_SECTIONS) {
-      const players = availablePlayers.filter((player) => {
+      const players = pool.filter((player) => {
         if (player.position !== section.position) return false
         if (!trimmedSearch) return true
         return (
@@ -84,10 +95,15 @@ export function PlayerPickerModal({
       map.set(section.position, players)
     }
     return map
-  }, [trimmedSearch, slotSubPositions, availablePlayers])
+  }, [trimmedSearch, slotSubPositions, availablePlayers, squad.state.customPlayers])
 
-  const visibleSections =
-    filter === 'ALL' ? POSITION_SECTIONS : POSITION_SECTIONS.filter((s) => s.position === filter)
+  const filters = FILTERS.filter(item => {
+    if (!slotSubPositions) return true
+    return slotSubPositions.includes('GK') ? item === 'GK' : item !== 'GK'
+  })
+  const visibleSections = POSITION_SECTIONS.filter(section =>
+    filters.includes(section.position) && (filter === 'ALL' || section.position === filter),
+  )
 
   function handleCustomAdded(playerId: string) {
     onSelect(playerId)
@@ -103,23 +119,18 @@ export function PlayerPickerModal({
   )
 
   return (
-    <div
-      className="fixed inset-0 z-50 flex items-end justify-center p-4 sm:items-center"
-      role="dialog"
-      aria-modal="true"
-      aria-labelledby="player-picker-title"
+    <dialog
+      ref={dialog}
+      className="fixed inset-0 m-0 h-dvh max-h-none w-full max-w-none items-end justify-center bg-transparent p-4 open:flex backdrop:bg-black/50 sm:items-center"
+      aria-labelledby={titleId}
+      onCancel={onClose}
+      onClick={event => { if (event.target === event.currentTarget) onClose() }}
     >
-      <button
-        type="button"
-        className="absolute inset-0 bg-black/50"
-        onClick={onClose}
-        aria-label="Close"
-      />
       <div className="relative flex max-h-[85vh] w-full max-w-lg flex-col overflow-hidden rounded-xl bg-white shadow-2xl">
         <div className="border-b border-slate-200 p-4">
           <div className="flex items-start justify-between gap-3">
             <div>
-              <h2 id="player-picker-title" className="text-lg font-bold text-england-navy">
+              <h2 id={titleId} className="text-lg font-bold text-england-navy">
                 {title}
               </h2>
               <p className="mt-1 text-sm text-slate-500">
@@ -143,13 +154,14 @@ export function PlayerPickerModal({
             placeholder="Search by name or club…"
             value={search}
             onChange={(e) => setSearch(e.target.value)}
-            autoFocus
+            aria-label="Search by name or club"
             className="mt-3 w-full rounded-lg border border-slate-200 px-3 py-2 text-base sm:text-sm outline-none focus:border-england-red focus:ring-2 focus:ring-england-red/20"
           />
           <div className="mt-3 flex flex-wrap gap-1">
-            {FILTERS.map((item) => (
+            {filters.map((item) => (
               <button
                 key={item}
+                aria-pressed={filter === item}
                 type="button"
                 onClick={() => setFilter(item)}
                 className={[
@@ -229,11 +241,11 @@ export function PlayerPickerModal({
               }}
               className="w-full rounded-lg border border-slate-200 py-2 text-sm font-medium text-england-red hover:bg-red-50"
             >
-              Clear this position
+              Move to bench
             </button>
           </div>
         )}
       </div>
-    </div>
+    </dialog>
   )
 }

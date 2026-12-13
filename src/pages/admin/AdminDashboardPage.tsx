@@ -9,6 +9,7 @@ import { fetchQaBots } from '../../lib/qaBots'
 import { fetchAdminBlogPosts } from '../../lib/blogAdmin'
 
 export function AdminDashboardPage() {
+  const [failed, setFailed] = useState(false)
   const [referenceSet, setReferenceSet] = useState(false)
   const [submissionsLocked, setSubmissionsLocked] = useState(false)
   const [predictionCount, setPredictionCount] = useState(0)
@@ -43,8 +44,10 @@ export function AdminDashboardPage() {
       setVisiblePool(tierCounts.senior.visible + tierCounts.u21.visible + tierCounts.u18.visible)
       setPredictionCount(predictions.length)
       setBotCount(bots.length)
-    })()
+    })().catch(() => setFailed(true))
   }, [])
+
+  if (failed) return <p role="alert">Could not load dashboard totals.</p>
 
   return (
     <div className="space-y-8">

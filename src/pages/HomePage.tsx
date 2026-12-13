@@ -11,7 +11,7 @@ export function HomePage({ shareParam }: { shareParam: string | null }) {
   const squad = useSquad({ shareParam })
 
   useEffect(() => {
-    if (squad.isPreview) trackSquadViewFromUrl()
+    if (squad.isPreview) void trackSquadViewFromUrl()
   }, [squad.isPreview])
 
   if (shareParam !== null && !squad.isPreview) {

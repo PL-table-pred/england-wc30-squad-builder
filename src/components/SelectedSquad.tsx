@@ -55,6 +55,7 @@ function SquadPlayerRow({
       <button
         type="button"
         onClick={() => squad.removePlayer(player.id)}
+        aria-label={`Remove ${player.name} from squad`}
         className="shrink-0 rounded px-2 py-1 text-xs font-medium text-england-red hover:bg-red-50"
       >
         Remove

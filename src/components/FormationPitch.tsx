@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { FORMATION_SLOTS, getPitchRows } from '../utils/squadRules'
 import { setDragSlot } from '../utils/pitchDrag'
 import type { UseSquadReturn } from '../hooks/useSquad'
@@ -19,6 +19,31 @@ export function FormationPitch({ squad }: FormationPitchProps) {
   const didDrag = useRef(false)
   const slots = FORMATION_SLOTS[squad.state.formation]
   const rows = getPitchRows(squad.state.formation)
+
+  const finger = useRef({ x: 0, y: 0 })
+  const badge = useRef<HTMLDivElement>(null)
+  const moving = draggingSlot && squad.state.startingXI[draggingSlot]
+  useEffect(() => {
+    if (!draggingSlot || !touch.current) return
+    let frame: number
+    const follow = () => {
+      const { x, y } = finger.current
+      const inside = !!bench.current?.contains(document.elementFromPoint(x, y))
+      setOverBench(inside)
+      if (badge.current) {
+        const left = Math.max(8, Math.min(x - 90, window.innerWidth - 188))
+        badge.current.style.transform = `translate(${left}px, ${Math.max(4, y - 64)}px)`
+      }
+      if (!inside) {
+        const edge = 72
+        const speed = Math.max(0, y + edge - window.innerHeight) - Math.max(0, edge - y)
+        if (speed) window.scrollBy(0, Math.sign(speed) * Math.ceil(Math.abs(speed) / 5))
+      }
+      frame = requestAnimationFrame(follow)
+    }
+    frame = requestAnimationFrame(follow)
+    return () => cancelAnimationFrame(frame)
+  }, [draggingSlot])
 
   const activeSlotData = activeSlot ? slots.find((s) => s.id === activeSlot) : null
   const currentPlayerId = activeSlot ? squad.state.startingXI[activeSlot] : null
@@ -45,11 +70,19 @@ export function FormationPitch({ squad }: FormationPitchProps) {
 
   return (
     <>
+      {moving && touch.current && (
+        <div ref={badge} aria-hidden="true" className="pointer-events-none fixed left-0 top-0 z-50 w-[180px] truncate rounded-lg bg-england-navy p-3 text-center text-sm font-bold text-white shadow-lg">
+          {overBench ? 'Release to bench' : squad.resolvePlayer(moving)?.name}
+        </div>
+      )}
+      <p className="sr-only" role="status">
+        {squad.starterPlayers.length} starters, {squad.benchPlayers.length} substitutes
+      </p>
       <div className="rounded-xl border border-slate-200 bg-white shadow-sm">
         <div className="border-b border-slate-200 p-4">
           <h2 className="text-lg font-bold text-england-navy">Starting XI</h2>
           <p className="mt-1 text-sm text-slate-500">
-            Tap a position to choose a player. Drag a name to the bench to remove them from the XI.
+            Select a position to pick a player. Drag a starter to the bench or select “Move to bench”.
           </p>
         </div>
 
@@ -76,6 +109,8 @@ export function FormationPitch({ squad }: FormationPitchProps) {
                       <div
                         key={slotId}
                         role="button"
+                        aria-haspopup="dialog"
+                        aria-label={`${slot.label}, ${player?.name ?? 'Pick a player'}${player && isCaptain ? ', captain' : ''}`}
                         tabIndex={0}
                         onClick={() => handleSlotClick(slotId)}
                         onKeyDown={(e) => {
@@ -95,9 +130,8 @@ export function FormationPitch({ squad }: FormationPitchProps) {
                           if (!start || start.id !== e.pointerId) return
                           if (!didDrag.current && Math.hypot(e.clientX - start.x, e.clientY - start.y) < 8) return
                           didDrag.current = true
+                          finger.current = { x: e.clientX, y: e.clientY }
                           setDraggingSlot(slotId)
-                          setOverBench(!!bench.current?.contains(document.elementFromPoint(e.clientX, e.clientY)))
-                          if (e.clientY > window.innerHeight - 48) window.scrollBy(0, 20)
                         }}
                         onPointerUp={(e) => {
                           if (touch.current?.id !== e.pointerId) return
@@ -114,6 +148,10 @@ export function FormationPitch({ squad }: FormationPitchProps) {
                         }}
                         draggable={!!player}
                         onDragStart={(e) => {
+                          if (touch.current) {
+                            e.preventDefault()
+                            return
+                          }
                           if (!player) return
                           didDrag.current = true
                           setDraggingSlot(slotId)
@@ -146,7 +184,7 @@ export function FormationPitch({ squad }: FormationPitchProps) {
                             )}
                           </>
                         ) : (
-                          <span className="mt-1 text-[10px] text-slate-400">Pick</span>
+                          <span className="mt-1 text-[10px] text-slate-600">Pick</span>
                         )}
                       </div>
                     )

@@ -1,3 +1,4 @@
+import { findCatalogPlayerByName, playerIdentity } from '../lib/customPlayers'
 import type { Formation, PitchSlot, Player, Position, SubPosition } from '../types/player'
 import { MAX_GOALKEEPERS, MAX_SQUAD_SIZE, MIN_GOALKEEPERS } from '../types/player'
 
@@ -227,21 +228,35 @@ export function countByPosition(selectedPlayers: Player[]): Record<Position, num
   }
 }
 
+export function fitsKeeperRole(slotId: string, player: Player): boolean {
+  return (slotId === 'gk') === (player.position === 'GK')
+}
+
+export function validCatalogRole(player: Player): boolean {
+  const match = player.isCustom && findCatalogPlayerByName(player.name)
+  return !match || (match.position === 'GK') === (player.position === 'GK')
+}
+
 export function canAddPlayer(
   player: Player,
   selectedPlayers: Player[],
 ): { allowed: boolean; reason?: string } {
-  if (selectedPlayers.some((p) => p.id === player.id)) {
+  if (!validCatalogRole(player)) return { allowed: false, reason: 'Check the player’s goalkeeper position' }
+  const identity = playerIdentity(player)
+  if (identity === 'name:') return { allowed: false, reason: 'Enter a player name' }
+  if (selectedPlayers.some(p => p.id === player.id || playerIdentity(p) === identity)) {
     return { allowed: false, reason: 'Already in squad' }
   }
   if (selectedPlayers.length >= MAX_SQUAD_SIZE) {
     return { allowed: false, reason: 'Squad is full (26/26)' }
   }
+  const gkCount = selectedPlayers.filter((p) => p.position === 'GK').length
   if (player.position === 'GK') {
-    const gkCount = selectedPlayers.filter((p) => p.position === 'GK').length
     if (gkCount >= MAX_GOALKEEPERS) {
       return { allowed: false, reason: 'Maximum 3 goalkeepers' }
     }
+  } else if (selectedPlayers.length - gkCount >= MAX_SQUAD_SIZE - MIN_GOALKEEPERS) {
+    return { allowed: false, reason: 'Reserve the remaining places for goalkeepers' }
   }
   return { allowed: true }
 }
@@ -270,10 +285,17 @@ export function validateSquad(
   if (selectedPlayers.length < MAX_SQUAD_SIZE) {
     messages.push(`Select ${MAX_SQUAD_SIZE - selectedPlayers.length} more player(s)`)
   }
+  const unique = new Set(selectedIds).size === selectedPlayers.length &&
+    new Set(selectedPlayers.map(playerIdentity)).size === selectedPlayers.length
+  if (!unique) messages.push('Select each player only once')
+  const validRoles = selectedPlayers.every(validCatalogRole)
+  if (!validRoles) messages.push('Check the goalkeeper positions of custom players')
   const starters = new Set<string>()
   for (const slot of FORMATION_SLOTS[formation]) {
     const id = startingXI[slot.id]
-    if (id && selectedIds.includes(id)) starters.add(id)
+    const player = selectedPlayers.find(p => p.id === id)
+    if (player && fitsKeeperRole(slot.id, player)) starters.add(player.id)
+    else if (player) messages.push('Only a goalkeeper can play in goal, and goalkeepers cannot play outfield')
   }
   if (starters.size !== 11) {
     messages.push(`Fill the starting XI with 11 different squad players (${starters.size}/11 selected)`)
@@ -288,7 +310,7 @@ export function validateSquad(
     isComplete:
       selectedPlayers.length === MAX_SQUAD_SIZE &&
       counts.GK === MIN_GOALKEEPERS &&
-      starters.size === 11 &&
+      unique && validRoles && starters.size === 11 &&
       captainId !== null &&
       selectedIds.includes(captainId),
     totalCount: selectedPlayers.length,
@@ -329,18 +351,6 @@ export function autoAssignStartingXI(
     if (match) {
       startingXI[slot.id] = match.id
       used.add(match.id)
-    }
-  }
-
-  // Only generated bot squads need a fallback. Leave unmatched starters on the bench.
-  if (previousXI) return startingXI
-
-  for (const slot of slots) {
-    if (startingXI[slot.id]) continue
-    const fallback = selectedPlayers.find((player) => !used.has(player.id))
-    if (fallback) {
-      startingXI[slot.id] = fallback.id
-      used.add(fallback.id)
     }
   }
 

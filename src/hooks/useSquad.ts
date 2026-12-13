@@ -12,6 +12,7 @@ import {
   canAddPlayer,
   createEmptyStartingXI,
   FORMATION_SLOTS,
+  fitsKeeperRole,
   isFormation,
   STORAGE_KEY,
   validateSquad,
@@ -48,7 +49,8 @@ function normalizeState(raw: Partial<SquadState> & Pick<SquadState, 'selectedIds
   const startingXI = createEmptyStartingXI(formation)
   for (const slot of slots) {
     const playerId = raw.startingXI?.[slot.id]
-    if (playerId && validIds.includes(playerId)) {
+    const player = playerId && resolveSquadPlayer(playerId, customPlayers)
+    if (playerId && player && validIds.includes(playerId) && fitsKeeperRole(slot.id, player)) {
       startingXI[slot.id] = playerId
     }
   }
@@ -244,7 +246,7 @@ export function useSquad(options?: UseSquadOptions) {
       pushState((prev) => {
         const customPlayers = prev.customPlayers ?? {}
         const player = resolveSquadPlayer(playerId, customPlayers)
-        if (!player) return prev
+        if (!player || !Object.hasOwn(prev.startingXI, slotId) || !fitsKeeperRole(slotId, player)) return prev
 
         const updated = prev.selectedIds.includes(playerId) ? prev : addPlayerToSquad(player, prev)
         if (!updated) return prev
@@ -263,7 +265,11 @@ export function useSquad(options?: UseSquadOptions) {
   const assignToSlot = useCallback(
     (slotId: string, playerId: string | null) => {
       pushState((prev) => {
-        if (playerId && !prev.selectedIds.includes(playerId)) return prev
+        if (!Object.hasOwn(prev.startingXI, slotId)) return prev
+        if (playerId) {
+          const player = resolveSquadPlayer(playerId, prev.customPlayers)
+          if (!player || !prev.selectedIds.includes(playerId) || !fitsKeeperRole(slotId, player)) return prev
+        }
         const startingXI = { ...prev.startingXI, [slotId]: playerId }
         if (playerId) {
           for (const key of Object.keys(startingXI)) {

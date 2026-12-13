@@ -1,3 +1,4 @@
+import { useSiteFeatures } from '../contexts/SiteFeaturesContext'
 import { useMemo, useRef, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { submitSquadPrediction } from '../lib/leaderboard'
@@ -15,6 +16,8 @@ interface ShareBarProps {
 
 export function ShareBar({ squad, onLeaderboardSubmit }: ShareBarProps) {
   const navigate = useNavigate()
+  const { settings, loading, refresh } = useSiteFeatures()
+  const locked = settings.submissions_locked
   const exportRef = useRef<HTMLDivElement>(null)
   const [copied, setCopied] = useState(false)
   const [confirmReset, setConfirmReset] = useState(false)
@@ -24,7 +27,7 @@ export function ShareBar({ squad, onLeaderboardSubmit }: ShareBarProps) {
   const [posted, setPosted] = useState<string | null>(null)
   const [failure, setFailure] = useState<{ prediction: string; message: string } | null>(null)
   const submitted = posted === prediction
-  const canPost = !squad.isPreview && squad.validation.isComplete && !submitting && !submitted
+  const canPost = !loading && !locked && !squad.isPreview && squad.validation.isComplete && !submitting && !submitted
 
   const useAsMySquad = () => {
     if (!window.confirm('Replace your saved squad with this squad, including any edits?')) return
@@ -71,6 +74,7 @@ export function ShareBar({ squad, onLeaderboardSubmit }: ShareBarProps) {
     try {
       const result = await submitSquadPrediction(prediction)
       if (!result.ok) {
+        if (result.error?.includes('Submissions are currently closed')) void refresh()
         setFailure({ prediction, message: result.error ?? 'Failed to submit' })
         return
       }
@@ -126,14 +130,16 @@ export function ShareBar({ squad, onLeaderboardSubmit }: ShareBarProps) {
           ) : (
             <p className="text-sm font-semibold text-england-navy">Your prediction is auto-saved</p>
           )}
-          <p className="text-xs text-slate-500">
-            {squad.isPreview
+          <p role="status" className={locked ? 'mt-2 text-sm font-semibold text-amber-900' : 'text-xs text-slate-600'}>
+            {locked
+              ? 'Leaderboard submissions are closed. You can still edit, share and download your squad.'
+              : squad.isPreview
               ? 'Select “Use as my squad” before posting to the leaderboard.'
               : squad.validation.isComplete
               ? 'Copy the link for rich previews on Twitter/WhatsApp — or download a PNG. Post to the leaderboard when ready.'
               : 'Complete your 26-man squad, fill the starting XI and pick a captain to post to the leaderboard.'}
           </p>
-          {failure?.prediction === prediction && <p className="mt-1 text-xs text-rose-600">{failure.message}</p>}
+          {!locked && failure?.prediction === prediction && <p role="alert" className="mt-1 text-xs text-rose-600">{failure.message}</p>}
         </div>
         <div className="flex flex-wrap gap-2">
           <button
@@ -177,7 +183,7 @@ export function ShareBar({ squad, onLeaderboardSubmit }: ShareBarProps) {
               disabled={!canPost}
               className="rounded-lg bg-england-navy px-4 py-2 text-sm font-semibold text-white transition-colors hover:bg-slate-800 disabled:cursor-not-allowed disabled:opacity-50"
             >
-              {submitted ? 'Posted!' : submitting ? 'Posting…' : 'Post to leaderboard'}
+              {locked ? 'Submissions closed' : submitted ? 'Posted!' : submitting ? 'Posting…' : 'Post to leaderboard'}
             </button>
           )}
           <button

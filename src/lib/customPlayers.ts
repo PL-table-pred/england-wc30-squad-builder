@@ -16,8 +16,9 @@ export function normalizePlayerName(name: string): string {
     .toLowerCase()
     .normalize('NFD')
     .replace(/\p{M}/gu, '')
-    .replace(/[''`]/g, '')
+    .replace(/['’`]/g, '')
     .replace(/\s+/g, ' ')
+    .trim()
 }
 
 export function createCustomPlayer(
@@ -54,14 +55,20 @@ export function playersFromSquadState(state: SquadState): Player[] {
 export function squadPlayerIdentity(id: string, customPlayers: Record<string, Player> = {}): string {
   const player = resolveSquadPlayer(id, customPlayers)
   if (!player) return id
-  if (!player.isCustom) return player.id
-  return `name:${normalizePlayerName(player.name)}`
+  return playerIdentity(player)
 }
+
+export function playerIdentity(player: Player): string {
+  if (!player.isCustom) return player.id
+  return findCatalogPlayerByName(player.name)?.id ?? `name:${normalizePlayerName(player.name)}`
+}
+
+const catalogByName = new Map(PLAYERS.map(player => [normalizePlayerName(player.name), player]))
 
 export function findCatalogPlayerByName(name: string): Player | undefined {
   const target = normalizePlayerName(name)
   if (!target) return undefined
-  return PLAYERS.find((player) => normalizePlayerName(player.name) === target)
+  return catalogByName.get(target)
 }
 
 export function defaultSubPositionForPosition(position: Position): SubPosition {

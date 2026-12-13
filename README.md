@@ -74,6 +74,22 @@ npm run preview
 
 The static output is in the `dist/` folder.
 
+## Regression checks
+
+Run `npm test` and `npm run build` with Node 24. The build type-checks both the app and the Vercel preview handlers. GitHub Actions also runs mobile checks on pull requests and pushes to main.
+
+To repeat the browser checks, start `npm run preview -- --port 5187 --strictPort` after building. In a separate terminal with a Python virtual environment active, run
+
+```bash
+python -m pip install playwright==1.62.0
+python -m playwright install chromium webkit
+python tests/mobile.py
+```
+
+The tests cover 320px and 390px mobile layouts. Chromium simulates touch dragging. WebKit exercises the tap-based bench action. Both check keyboard focus, undo, custom players and PNG downloads.
+
+Before a release, check Safari on an iPhone and Chrome on an Android phone. Drag a starter toward the screen edge until the bench scrolls into view, release over the bench, then undo. Open the picker with the on-screen keyboard, add a substitute and confirm the XI stays intact. Save a PNG and inspect the pitch and bench for missing or clipped names.
+
 ## Deploy
 
 ### Vercel (recommended)
@@ -104,3 +120,18 @@ Or connect your repo with build command `npm run build` and publish directory `d
 ## License
 
 MIT — fan project, not affiliated with The FA or FIFA.
+
+## Keeping prediction rules in sync
+
+Edit the player catalogue in `src/data/players.ts` and formation slots in
+`src/utils/squadRules.ts`. Preserve existing IDs so saved links and historical
+predictions still resolve. Run `npm run catalog:sync` after changing a player
+ID, normalized name, position or formation slot. Commit the generated migration
+alongside the source changes. The generator leaves existing migrations intact.
+The production build checks for drift and fails if a migration is missing.
+
+Run `npm test` to exercise the generated rules in local PostgreSQL and
+`npm run build` to check the application. Apply pending migrations in timestamp
+order through the project's Supabase release process. The initial prediction
+catalogue must be installed before the validation trigger. Building the app
+does not apply migrations.

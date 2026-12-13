@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { Header } from '../components/Header'
 import { SiteFooter } from '../components/SiteFooter'
@@ -23,7 +23,9 @@ export function MostPickedPage() {
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
 
+  const latest = useRef(0)
   const load = useCallback(async () => {
+    const request = ++latest.current
     if (!configured) {
       setLoading(false)
       return
@@ -33,17 +35,13 @@ export function MostPickedPage() {
     try {
       const includeBots = !isAdmin || !adminExcludeSeeds
       const result = await fetchPickStats({ includeBots })
-      if (result === null) {
-        setError('Could not decode any submitted squads.')
-        setStats(null)
-      } else {
-        setStats(result)
-      }
+      if (request === latest.current) setStats(result)
     } catch {
+      if (request !== latest.current) return
       setError('Failed to load community stats.')
       setStats(null)
     } finally {
-      setLoading(false)
+      if (request === latest.current) setLoading(false)
     }
   }, [configured, isAdmin, adminExcludeSeeds])
 
@@ -104,6 +102,8 @@ export function MostPickedPage() {
               <div className="text-sm text-slate-600">
                 {loading ? (
                   'Loading…'
+                ) : error ? (
+                  'Statistics unavailable'
                 ) : stats ? (
                   <>
                     <span className="font-semibold text-england-navy">{total}</span> squads analysed

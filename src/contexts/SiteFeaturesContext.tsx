@@ -39,6 +39,9 @@ export function SiteFeaturesProvider({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     void refresh()
+    const onFocus = () => { void refresh() }
+    window.addEventListener('focus', onFocus)
+    return () => window.removeEventListener('focus', onFocus)
   }, [refresh])
 
   const availablePlayers = useMemo(() => filterPlayersBySettings(settings), [settings])

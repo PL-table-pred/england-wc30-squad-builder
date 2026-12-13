@@ -1,8 +1,8 @@
 import type { Formation, Player, SquadState } from '../types/player'
 import { PLAYERS_BY_ID } from '../data/players'
 import { MAX_GOALKEEPERS, MAX_SQUAD_SIZE } from '../types/player'
-import { isCustomPlayerId, normalizePlayerName, positionFromSubPosition } from '../lib/customPlayers'
-import { createEmptyStartingXI, isFormation } from './squadRules'
+import { isCustomPlayerId, playerIdentity, playersFromSquadState, positionFromSubPosition } from '../lib/customPlayers'
+import { createEmptyStartingXI, fitsKeeperRole, isFormation, validCatalogRole, validateSquad } from './squadRules'
 
 export interface SharedCustomPlayer {
   i: string
@@ -55,14 +55,10 @@ export function decodeSquadFromUrl(encoded: string): SquadState | null {
     if (!Array.isArray(cp) || cp.length > s.length) return null
 
     const customPlayers: Record<string, Player> = {}
-    const names = new Set<string>()
     for (const row of cp) {
       if (typeof row?.i !== 'string' || !/^custom:[a-zA-Z0-9_-]+$/.test(row.i) ||
           !selected.has(row.i) || Object.hasOwn(customPlayers, row.i)) return null
       if (typeof row.n !== 'string' || !row.n.trim()) return null
-      const name = normalizePlayerName(row.n)
-      if (!name || names.has(name)) return null
-      names.add(name)
       if (!['GK','CB','LB','RB','LWB','RWB','CDM','CM','CAM','LM','RM','LW','RW','ST','CF'].includes(row.sp)
           || positionFromSubPosition(row.sp) !== row.p) return null
       customPlayers[row.i] = {
@@ -71,11 +67,16 @@ export function decodeSquadFromUrl(encoded: string): SquadState | null {
       }
     }
 
+    const identities = new Set<string>()
     let keepers = 0
     for (const id of s) {
       const pool = isCustomPlayerId(id) ? customPlayers : PLAYERS_BY_ID
       if (!Object.hasOwn(pool, id)) return null
-      if (pool[id].position === 'GK') keepers++
+      const player = pool[id]
+      const identity = playerIdentity(player)
+      if (!validCatalogRole(player) || identity === 'name:' || identities.has(identity)) return null
+      identities.add(identity)
+      if (player.position === 'GK') keepers++
     }
     if (keepers > MAX_GOALKEEPERS) return null
 
@@ -87,6 +88,7 @@ export function decodeSquadFromUrl(encoded: string): SquadState | null {
       if (!Object.hasOwn(startingXI, slot)) return null
       if (id === null) continue
       if (!selected.has(id) || starters.has(id)) return null
+      if (!fitsKeeperRole(slot, PLAYERS_BY_ID[id] ?? customPlayers[id])) return null
       starters.add(id)
       startingXI[slot] = id
     }
@@ -97,6 +99,14 @@ export function decodeSquadFromUrl(encoded: string): SquadState | null {
   } catch {
     return null
   }
+}
+
+// Shared drafts can be unfinished. Rankings and community statistics require a complete squad.
+export function decodeCompletePrediction(encoded: string): SquadState | null {
+  const state = decodeSquadFromUrl(encoded)
+  if (!state) return null
+  const result = validateSquad(playersFromSquadState(state), state.captainId, state.formation, state.startingXI)
+  return result.isComplete ? state : null
 }
 
 export function buildShareUrl(state: SquadState): string {

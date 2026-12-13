@@ -3,7 +3,7 @@ import { useAuth } from '../../contexts/AuthContext'
 import { deleteQaBot, updateQaBot } from '../../lib/qaBots'
 import { fetchReferenceSquad } from '../../lib/leaderboard'
 import { useSquad } from '../../hooks/useSquad'
-import { decodeSquadFromUrl, encodeSquadToUrl } from '../../utils/shareSquad'
+import { decodeCompletePrediction, decodeSquadFromUrl, encodeSquadToUrl } from '../../utils/shareSquad'
 import { calculateSquadScore } from '../../utils/squadScore'
 import type { QaBotRow } from '../../lib/supabase'
 import { FormationPicker } from '../FormationPicker'
@@ -37,27 +37,28 @@ export function BotSquadEditor({
   const [message, setMessage] = useState<{ type: 'success' | 'error'; text: string } | null>(
     null,
   )
-  const [referenceScore, setReferenceScore] = useState<number | null>(null)
+  const [referenceState, setReferenceState] = useState<ReturnType<typeof decodeCompletePrediction>>(null)
+  const [referenceFailed, setReferenceFailed] = useState(false)
+  const referenceScore = referenceState ? calculateSquadScore(squad.state, referenceState).total : null
 
   useEffect(() => {
     setBotName(bot.bot_name)
   }, [bot.bot_name, bot.id])
 
   useEffect(() => {
-    void (async () => {
-      const reference = await fetchReferenceSquad()
-      if (!reference) {
-        setReferenceScore(null)
-        return
-      }
-      const refState = decodeSquadFromUrl(reference.squad_param)
-      if (!refState) {
-        setReferenceScore(null)
-        return
-      }
-      setReferenceScore(calculateSquadScore(squad.state, refState).total)
-    })()
-  }, [squad.state, bot.id])
+    let active = true
+    setReferenceFailed(false)
+    setReferenceState(null)
+    void fetchReferenceSquad().then(reference => {
+      if (!active || !reference) return
+      const state = decodeCompletePrediction(reference.squad_param)
+      setReferenceState(state)
+      setReferenceFailed(!state)
+    }).catch(() => {
+      if (active) setReferenceFailed(true)
+    })
+    return () => { active = false }
+  }, [bot.id])
 
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
@@ -159,6 +160,7 @@ export function BotSquadEditor({
           <p className="mt-1 text-xs text-slate-500">
             {squad.state.formation} · {squad.state.selectedIds.length}/26
             {squad.state.captainId ? ' · Captain set' : ' · Pick a captain'}
+            {referenceFailed && ' · Reference score unavailable'}
             {referenceScore !== null && ` · vs reference: ${referenceScore} pts`}
           </p>
         </div>
