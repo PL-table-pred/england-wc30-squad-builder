@@ -256,15 +256,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         }
       }
 
-      if (data.user && data.session) {
-        await supabase.from('profiles').upsert({
-          id: data.user.id,
-          email: data.user.email,
-          display_name: trimmedName,
-          audience_type: audienceType,
-          publication: trimmedPublication,
-        })
-      }
+      // The auth.users trigger creates the profile from the metadata above.
+      // Browser clients cannot insert profiles or write identity/role columns.
 
       if (!data.session) {
         return { needsEmailConfirmation: true }

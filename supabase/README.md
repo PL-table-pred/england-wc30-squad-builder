@@ -88,6 +88,14 @@ Key/value config (`admin_secret`, `submissions_locked`).
 
 Trigger `on_auth_user_created` on `auth.users` → creates/updates `profiles` with fan/journalist metadata.
 
+Profile write hardening (`20261213030000_profile_write_permissions.sql`) limits
+browser updates to `display_name`, `audience_type`, and `publication`, subject to
+RLS. Profile creation and identity fields are managed by the auth trigger; role
+changes use `admin_set_user_role` or trusted SQL. Apply this new migration through
+the Supabase release process; deploying the frontend does not apply it. Before
+rollout, inspect existing admin roles against the expected administrator list:
+this migration blocks future self-promotion but does not revoke existing roles.
+
 ## Remote status (TimeCapsule England'30)
 
 Applied on project `nzypoiurjqvpohqmbide`:

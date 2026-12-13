@@ -32,7 +32,10 @@ const server = await createServer({
 })
 try {
   const sql = await renderCatalog(server)
-  if (!current || readFileSync(dir + '/' + current, 'utf8') !== sql) {
+  // Git may check migrations out with CRLF on Windows. Line endings alone
+  // must not require a new database migration.
+  const normalizeNewlines = value => value.replaceAll('\r\n', '\n')
+  if (!current || normalizeNewlines(readFileSync(dir + '/' + current, 'utf8')) !== normalizeNewlines(sql)) {
     if (!process.argv.includes('--write')) {
       throw new Error('Prediction catalogue is stale. Run npm run catalog:sync and commit the new migration.')
     }
