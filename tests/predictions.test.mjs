@@ -14,9 +14,10 @@ after(() => server.close())
 const load = name => server.ssrLoadModule('/src/' + name + '.ts')
 const { PLAYERS, PLAYERS_BY_ID } = await load('data/players')
 const { generateBotSquadState } = await load('lib/generateBotSquad')
-const { canAddPlayer, validateSquad } = await load('utils/squadRules')
+const { canAddPlayer, validateSquad, autoAssignStartingXI, FORMATIONS, FORMATION_SLOTS } = await load('utils/squadRules')
 const { decodeCompletePrediction, decodeSquadFromUrl, encodeSquadToUrl } = await load('utils/shareSquad')
 const { calculateSquadScore } = await load('utils/squadScore')
+const { diffSquads } = await load('utils/squadCompare')
 const keepers = PLAYERS.filter(p => p.position === 'GK')
 const outfield = PLAYERS.filter(p => p.position !== 'GK')
 const squad = [...keepers.slice(0, 3), ...outfield.slice(0, 23)]
@@ -69,11 +70,15 @@ test('custom captain and substitute match catalogue players in either direction'
     startingXI: { ...ref.startingXI, gk: 'custom:' + captainId },
   }))
   assert.ok(copy)
+  const comparison = diffSquads(copy, original)
+  assert.equal(comparison.shared.length, 26)
+  assert.equal(comparison.sameCaptain, true)
+  assert.equal(comparison.onlyA.length + comparison.onlyB.length, 0)
   assert.equal(calculateSquadScore(original, copy).total, 215)
   assert.equal(calculateSquadScore(copy, original).total, 215)
 })
 
-test('rank older entries beyond the API cap, exclude drafts and reject partial fetches', async t => {
+test('leaderboard requests one ranked page while stats paginate and reject partial fetches', async t => {
   const complete = encodeSquadToUrl(ref)
   const draft = encodeSquadToUrl({ ...ref, captainId: null })
   assert.ok(decodeSquadFromUrl(draft))
@@ -85,7 +90,10 @@ test('rank older entries beyond the API cap, exclude drafts and reject partial f
   let fail = false
   t.mock.method(globalThis, 'fetch', async input => {
     const url = new URL(input.url ?? input)
-    if (url.pathname.endsWith('/reference_squad')) return Response.json([{ squad_param: complete }])
+    if (url.pathname.endsWith('/rpc/get_leaderboard')) {
+      if (fail) return Response.json({ message: 'page failed' }, { status: 400 })
+      return Response.json({ reference: { squad_param: complete }, entries: [rows[1001]] })
+    }
     const cursor = url.searchParams.get('id')
     if (cursor && fail) return Response.json({ message: 'page failed' }, { status: 400 })
     const from = cursor ? Number(cursor.slice(3)) + 1 : 0
@@ -94,11 +102,13 @@ test('rank older entries beyond the API cap, exclude drafts and reject partial f
   const { fetchLeaderboard } = await load('lib/leaderboard')
   const { fetchPickStats } = await load('lib/pickStats')
   const { entries } = await fetchLeaderboard()
+  assert.equal(globalThis.fetch.mock.callCount(), 1)
   assert.deepEqual(entries.map(row => row.id), ['1001'])
   assert.equal(entries[0].score.total, 215)
   assert.equal((await fetchPickStats()).totalSubmissions, 1)
   fail = true
   await assert.rejects(fetchLeaderboard(), /page failed/)
+  await assert.rejects(fetchPickStats(), /page failed/)
 })
 
 test('custom names and catalogue aliases cannot be selected or shared twice', () => {
@@ -134,7 +144,7 @@ test('failed reference requests differ from a missing reference', async t => {
   const { fetchLeaderboard } = await load('lib/leaderboard')
   const fetch = t.mock.method(globalThis, 'fetch', async () => Response.json({ message: 'unavailable' }, { status: 400 }))
   await assert.rejects(fetchLeaderboard(), /unavailable/)
-  fetch.mock.mockImplementation(async () => Response.json([]))
+  fetch.mock.mockImplementation(async () => Response.json({ reference: null, entries: [] }))
   assert.deepEqual(await fetchLeaderboard(), { entries: [], reference: null })
 })
 
@@ -170,4 +180,34 @@ test('view tracking distinguishes similar squads, retries failures and deduplica
   await visit(b)
   assert.equal(calls, 3)
   assert.equal(storage.size, 2)
+})
+
+test('formation changes move a flexible midfielder to keep all three starters', () => {
+  const mids = ['CM', 'CAM', 'CDM'].map(sp => PLAYERS.find(p => p.subPosition === sp))
+  const xi = autoAssignStartingXI('3-5-2', mids, { cm1: mids[0].id, cm2: mids[1].id })
+  assert.deepEqual(new Set([xi.cm1, xi.cm2, xi.cm3]), new Set(mids.map(p => p.id)))
+  for (const formation of FORMATIONS) {
+    const slots = FORMATION_SLOTS[formation]
+    const players = slots.map(({ subPositions }, i) => ({ id: String(i), subPosition: subPositions[0] }))
+    const result = autoAssignStartingXI(formation, players.reverse())
+    assert.equal(new Set(Object.values(result)).size, 11)
+    assert.ok(Object.values(result).every(Boolean))
+    assert.deepEqual(autoAssignStartingXI(formation, players, result), result)
+  }
+})
+
+test('custom names fit a full share link even with escaped or multibyte characters', async () => {
+  const { createCustomPlayer } = await load('lib/customPlayers')
+  for (const name of ['x'.repeat(65), '⚽'.repeat(22), '"'.repeat(33)]) {
+    assert.equal(canAddPlayer(createCustomPlayer(name, 'MID', 'CM'), []).allowed, false)
+  }
+  const players = squad.map((p, index) => createCustomPlayer(String(index).padStart(2, '0') + 'x'.repeat(62), p.position, p.subPosition))
+  assert.ok(players.every((p, i) => canAddPlayer(p, players.slice(0, i)).allowed))
+  const state = {
+    ...ref, selectedIds: players.map(p => p.id), captainId: players[0].id,
+    customPlayers: Object.fromEntries(players.map(p => [p.id, p])),
+    startingXI: Object.fromEntries(Object.entries(ref.startingXI).map(([k, id]) =>
+      [k, players[squad.findIndex(p => p.id === id)].id])),
+  }
+  assert.ok(decodeCompletePrediction(encodeSquadToUrl(state)))
 })

@@ -49,7 +49,15 @@ export async function fetchLeaderboard(limit = 20): Promise<{
   entries: LeaderboardEntry[]
   reference: ReferenceSquadRow | null
 }> {
-  const reference = await fetchReferenceSquad()
+  const supabase = getSupabase()
+  if (!supabase) return { entries: [], reference: null }
+
+  const { data, error } = await supabase.rpc('get_leaderboard', { p_limit: limit })
+  if (error) throw new Error(error.message)
+  const { reference, entries: predictions } = data as {
+    reference: ReferenceSquadRow | null
+    entries: SquadPredictionRow[]
+  }
 
   if (!reference) {
     return { entries: [], reference: null }
@@ -60,7 +68,6 @@ export async function fetchLeaderboard(limit = 20): Promise<{
     throw new Error('The reference squad is incomplete')
   }
 
-  const predictions = await fetchAllPredictions()
   const entries: LeaderboardEntry[] = []
 
   for (const row of predictions) {
@@ -73,12 +80,7 @@ export async function fetchLeaderboard(limit = 20): Promise<{
     })
   }
 
-  entries.sort((a, b) => {
-    if (b.score.total !== a.score.total) return b.score.total - a.score.total
-    return new Date(b.created_at).getTime() - new Date(a.created_at).getTime()
-  })
-
-  return { entries: entries.slice(0, limit), reference }
+  return { entries, reference }
 }
 
 export async function submitSquadPrediction(squadParam: string): Promise<{ ok: boolean; error?: string }> {

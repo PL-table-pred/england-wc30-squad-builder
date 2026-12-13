@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import {
   CUSTOM_PLAYER_SPELLING_TIP,
+  CUSTOM_NAME_BYTES,
   createCustomPlayer,
   defaultSubPositionForPosition,
 } from '../lib/customPlayers'
@@ -73,9 +74,10 @@ export function CustomPlayerSectionOption({
       </div>
       <p className="mt-1 text-xs text-violet-900/90">{CUSTOM_PLAYER_SPELLING_TIP}</p>
       <label className="mt-2 block">
-        <span className="text-xs font-medium text-violet-800">Player name</span>
+        <span className="text-xs font-medium text-violet-800">Player name (up to {CUSTOM_NAME_BYTES} characters)</span>
         <input
           type="text"
+          maxLength={CUSTOM_NAME_BYTES}
           value={name}
           onChange={(e) => setName(e.target.value)}
           placeholder="e.g. Jude Bellingham"

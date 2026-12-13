@@ -14,19 +14,24 @@ export function BlogPostPage() {
   const { settings, loading: settingsLoading } = useSiteFeatures()
   const [post, setPost] = useState<BlogPost | null>(null)
   const [loading, setLoading] = useState(true)
-  const blogDisabled = !settingsLoading && !settings.blog_enabled && !isAdmin
+  const blogDisabled = !settings.blog_enabled && !isAdmin
 
   useEffect(() => {
+    if (settingsLoading) return
+    let cancelled = false
     if (!slug || blogDisabled) {
       setLoading(false)
       return
     }
     void (async () => {
       setLoading(true)
-      setPost(await fetchPublishedBlogPost(slug))
+      const result = await fetchPublishedBlogPost(slug)
+      if (cancelled) return
+      setPost(result)
       setLoading(false)
     })()
-  }, [slug, blogDisabled])
+    return () => { cancelled = true }
+  }, [settingsLoading, slug, blogDisabled])
 
   return (
     <div className="flex min-h-screen flex-col bg-slate-50">
@@ -36,7 +41,7 @@ export function BlogPostPage() {
           ← All posts
         </Link>
 
-        {blogDisabled ? (
+        {settingsLoading ? <p role="status">Loading…</p> : blogDisabled ? (
           <div className="mt-8 rounded-xl border border-slate-200 bg-white p-8 text-center shadow-sm">
             <p className="text-slate-600">The blog is not available right now.</p>
           </div>

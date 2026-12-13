@@ -39,29 +39,21 @@ export async function fetchContestSettings(): Promise<SiteSettings> {
   }
 
   const { data, error } = await supabase.rpc('get_contest_settings')
-  if (error) {
-    console.error('Contest settings fetch failed:', error.message)
-    return {
-      submissions_locked: false,
-      youth_u21_enabled: true,
-      youth_u18_enabled: true,
-      stats_page_enabled: true,
-      blog_enabled: true,
-      disabled_player_ids: [],
-    }
-  }
+  if (error) throw new Error(error.message)
+  if (!isSiteSettings(data)) throw new Error('Incomplete contest settings')
+  return data
+}
 
-  const settings = data as SiteSettings
-  const disabled = settings.disabled_player_ids
-  return {
-    submissions_locked: settings.submissions_locked ?? false,
-    contact_email: settings.contact_email ?? null,
-    youth_u21_enabled: settings.youth_u21_enabled ?? true,
-    youth_u18_enabled: settings.youth_u18_enabled ?? true,
-    stats_page_enabled: settings.stats_page_enabled ?? true,
-    blog_enabled: settings.blog_enabled ?? true,
-    disabled_player_ids: Array.isArray(disabled) ? disabled : [],
-  }
+export function isSiteSettings(value: unknown): value is SiteSettings {
+  if (!value || typeof value !== 'object') return false
+  const settings = value as Partial<SiteSettings>
+  return typeof settings.submissions_locked === 'boolean' &&
+    typeof settings.youth_u21_enabled === 'boolean' &&
+    typeof settings.youth_u18_enabled === 'boolean' &&
+    typeof settings.stats_page_enabled === 'boolean' &&
+    typeof settings.blog_enabled === 'boolean' &&
+    (settings.contact_email == null || typeof settings.contact_email === 'string') &&
+    Array.isArray(settings.disabled_player_ids) && settings.disabled_player_ids.every(id => typeof id === 'string')
 }
 
 export async function setContestSettings(

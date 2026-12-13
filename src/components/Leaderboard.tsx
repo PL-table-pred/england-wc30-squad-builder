@@ -18,7 +18,7 @@ interface LeaderboardProps {
 }
 
 export function Leaderboard({ refreshKey = 0 }: LeaderboardProps) {
-  const { settings: siteSettings } = useSiteFeatures()
+  const { settings: siteSettings, loading: checking, failed: settingsFailed } = useSiteFeatures()
   const [entries, setEntries] = useState<LeaderboardEntry[]>([])
   const [reference, setReference] = useState<ReferenceSquadRow | null>(null)
   const [loading, setLoading] = useState(true)
@@ -90,7 +90,7 @@ export function Leaderboard({ refreshKey = 0 }: LeaderboardProps) {
         </div>
       </div>
 
-      {siteSettings.submissions_locked && (
+      {!checking && !settingsFailed && siteSettings.submissions_locked && (
         <p role="status" className="mt-3 rounded-lg bg-amber-50 p-3 text-sm text-amber-900">
           Leaderboard submissions are closed. You can still view the rankings.
         </p>

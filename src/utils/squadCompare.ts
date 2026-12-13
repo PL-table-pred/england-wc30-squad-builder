@@ -1,3 +1,4 @@
+import { playerIdentity, playersFromSquadState } from '../lib/customPlayers'
 import type { Player, SquadState } from '../types/player'
 import { computeSquadStats } from './squadStats'
 
@@ -15,35 +16,20 @@ export interface SquadDiff {
   statsB: ReturnType<typeof computeSquadStats>
 }
 
-export function diffSquads(stateA: SquadState, stateB: SquadState, lookup: (id: string) => Player | undefined): SquadDiff {
-  const setA = new Set(stateA.selectedIds)
-  const setB = new Set(stateB.selectedIds)
-
-  const onlyA = stateA.selectedIds
-    .filter((id) => !setB.has(id))
-    .map((id) => lookup(id))
-    .filter((p): p is Player => !!p)
-
-  const onlyB = stateB.selectedIds
-    .filter((id) => !setA.has(id))
-    .map((id) => lookup(id))
-    .filter((p): p is Player => !!p)
-
-  const shared = stateA.selectedIds
-    .filter((id) => setB.has(id))
-    .map((id) => lookup(id))
-    .filter((p): p is Player => !!p)
-
-  const playersA = stateA.selectedIds.map((id) => lookup(id)).filter((p): p is Player => !!p)
-  const playersB = stateB.selectedIds.map((id) => lookup(id)).filter((p): p is Player => !!p)
-
+export function diffSquads(stateA: SquadState, stateB: SquadState): SquadDiff {
+  const playersA = playersFromSquadState(stateA)
+  const playersB = playersFromSquadState(stateB)
+  const setA = new Set(playersA.map(playerIdentity))
+  const setB = new Set(playersB.map(playerIdentity))
+  const captainA = playersA.find(p => p.id === stateA.captainId) ?? null
+  const captainB = playersB.find(p => p.id === stateB.captainId) ?? null
   return {
-    onlyA,
-    onlyB,
-    shared,
-    sameCaptain: stateA.captainId === stateB.captainId,
-    captainA: stateA.captainId ? lookup(stateA.captainId) ?? null : null,
-    captainB: stateB.captainId ? lookup(stateB.captainId) ?? null : null,
+    onlyA: playersA.filter(p => !setB.has(playerIdentity(p))),
+    onlyB: playersB.filter(p => !setA.has(playerIdentity(p))),
+    shared: playersA.filter(p => setB.has(playerIdentity(p))),
+    sameCaptain: captainA && captainB ? playerIdentity(captainA) === playerIdentity(captainB) : captainA === captainB,
+    captainA,
+    captainB,
     sameFormation: stateA.formation === stateB.formation,
     formationA: stateA.formation,
     formationB: stateB.formation,

@@ -1,7 +1,7 @@
 import { canGenerateBotSquad, generateBotSquadParam } from './generateBotSquad'
 import { filterPlayersBySettings } from './playerPool'
 import { pickUniqueQaPersonas } from './qaDisplayNames'
-import { fetchPublicSiteSettings } from './siteSettings'
+import { fetchContestSettings } from './admin'
 import { getSupabase, type QaBotRow } from './supabase'
 
 export type SeedQaBotsResult = {
@@ -39,7 +39,8 @@ export async function seedQaBots(
 
   const safeCount = Math.min(50, Math.max(1, count))
   const personas = pickUniqueQaPersonas(safeCount)
-  const settings = await fetchPublicSiteSettings()
+  const settings = await fetchContestSettings().catch(() => null)
+  if (!settings) return { ok: false, error: 'Could not load player settings. Retry before creating bots.' }
   const pool = filterPlayersBySettings(settings)
   if (!canGenerateBotSquad(pool)) {
     return { ok: false, error: 'Enable at least 3 goalkeepers and 23 outfield players before creating bots.' }

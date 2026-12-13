@@ -1,5 +1,4 @@
 import { useState } from 'react'
-import { resolveSquadPlayer } from '../lib/customPlayers'
 import { decodeSquadFromUrl } from '../utils/shareSquad'
 import { diffSquads, extractShareParam } from '../utils/squadCompare'
 import { buildShareUrl } from '../utils/shareSquad'
@@ -16,7 +15,7 @@ function PlayerList({
   variant,
 }: {
   title: string
-  players: { id: string; name: string; birthYear: number }[]
+  players: { id: string; name: string; birthYear: number; isCustom?: boolean }[]
   variant: 'added' | 'removed' | 'shared'
 }) {
   const colors = {
@@ -35,7 +34,7 @@ function PlayerList({
           {players.map((player) => (
             <li key={player.id} className="text-sm">
               {player.name}{' '}
-              <span className="text-xs opacity-60">({getAgeIn2030(player.birthYear)})</span>
+              {!player.isCustom && <span className="text-xs opacity-60">({getAgeIn2030(player.birthYear)})</span>}
             </li>
           ))}
         </ul>
@@ -59,12 +58,7 @@ export function SquadCompare({ squad }: SquadCompareProps) {
   const stateA = decodeSquadFromUrl(extractShareParam(urlA) ?? '')
   const stateB = decodeSquadFromUrl(extractShareParam(urlB) ?? '')
 
-  const diff =
-    stateA && stateB
-      ? diffSquads(stateA, stateB, (id) =>
-          resolveSquadPlayer(id, { ...stateA.customPlayers, ...stateB.customPlayers }),
-        )
-      : null
+  const diff = stateA && stateB ? diffSquads(stateA, stateB) : null
 
   const showBError = urlB.trim().length > 0 && !stateB
   const showAError = urlA.trim().length > 0 && !stateA

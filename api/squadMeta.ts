@@ -54,11 +54,17 @@ async function publishedPost(slug: string) {
   const key = process.env.VITE_SUPABASE_ANON_KEY
   if (!url || !key) return null
   try {
+    const signal = AbortSignal.timeout(2000)
+    const settings = await fetch(url + '/rest/v1/rpc/get_contest_settings', {
+      method: 'POST', headers: { apikey: key, 'Content-Type': 'application/json' },
+      body: '{}', signal,
+    })
+    if (!settings.ok || (await settings.json())?.blog_enabled !== true) return null
     const response = await fetch(url + '/rest/v1/rpc/get_published_blog_post', {
       method: 'POST',
       headers: { apikey: key, 'Content-Type': 'application/json' },
       body: JSON.stringify({ p_slug: slug }),
-      signal: AbortSignal.timeout(2000),
+      signal,
     })
     if (!response.ok) return null
     const post = await response.json()

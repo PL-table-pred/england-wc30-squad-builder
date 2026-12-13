@@ -22,13 +22,12 @@ const emptyDraft = () => ({
 })
 
 export function AdminBlogPage() {
-  const { settings, refresh } = useSiteFeatures()
+  const { settings, applySettings, loading: checking, failed } = useSiteFeatures()
   const [posts, setPosts] = useState<BlogPost[]>([])
   const [mode, setMode] = useState<EditorMode>('list')
   const [draft, setDraft] = useState(emptyDraft)
   const [loading, setLoading] = useState(true)
   const [busy, setBusy] = useState(false)
-  const [blogEnabled, setBlogEnabled] = useState(true)
   const [message, setMessage] = useState<string | null>(null)
 
   const load = useCallback(async () => {
@@ -39,9 +38,8 @@ export function AdminBlogPage() {
   }, [])
 
   useEffect(() => {
-    setBlogEnabled(settings.blog_enabled)
     void load()
-  }, [load, settings.blog_enabled])
+  }, [load])
 
   function openNew() {
     setDraft(emptyDraft())
@@ -87,8 +85,7 @@ export function AdminBlogPage() {
       setMessage(result.error ?? 'Failed to update blog visibility.')
       return
     }
-    setBlogEnabled(enabled)
-    await refresh()
+    applySettings(result.settings)
     setMessage(enabled ? 'Blog section is now public.' : 'Blog section is hidden from the site.')
   }
 
@@ -315,8 +312,8 @@ export function AdminBlogPage() {
         <label className="mt-4 flex cursor-pointer items-center gap-3 text-sm font-semibold text-england-navy">
           <input
             type="checkbox"
-            checked={blogEnabled}
-            disabled={busy}
+            checked={settings.blog_enabled}
+            disabled={busy || checking || failed}
             onChange={(e) => void saveBlogEnabled(e.target.checked)}
             className="rounded border-slate-300 text-england-red focus:ring-england-red"
           />

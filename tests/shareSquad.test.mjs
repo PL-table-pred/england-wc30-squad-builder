@@ -88,7 +88,9 @@ test('blog cards escape published text and fall back safely for unavailable post
   process.env = { ...original, VITE_SUPABASE_URL: 'https://test.invalid', VITE_SUPABASE_ANON_KEY: 'test' }
   t.after(() => { process.env = original })
   const post = { slug: 'test-post', title: 'A & B', excerpt: '"><script>', published: true }
-  const fetch = t.mock.method(globalThis, 'fetch', async (_, options) => {
+  let enabled = true
+  const fetch = t.mock.method(globalThis, 'fetch', async (url, options) => {
+    if (url.endsWith('get_contest_settings')) return Response.json({ blog_enabled: enabled })
     assert.equal(JSON.parse(options.body).p_slug, post.slug)
     return Response.json(post)
   })
@@ -101,5 +103,9 @@ test('blog cards escape published text and fall back safely for unavailable post
   post.published = false
   assert.doesNotMatch(await (await preview(req)).text(), /A &amp; B/)
   await preview(request('page=blog&slug=../invalid'))
-  assert.equal(fetch.mock.callCount(), 2)
+  assert.equal(fetch.mock.callCount(), 4)
+  enabled = false
+  post.published = true
+  assert.doesNotMatch(await (await preview(req)).text(), /A &amp; B/)
+  assert.equal(fetch.mock.callCount(), 5)
 })

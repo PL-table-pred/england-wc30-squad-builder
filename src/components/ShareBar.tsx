@@ -16,7 +16,7 @@ interface ShareBarProps {
 
 export function ShareBar({ squad, onLeaderboardSubmit }: ShareBarProps) {
   const navigate = useNavigate()
-  const { settings, loading, refresh } = useSiteFeatures()
+  const { settings, loading, failed, refresh } = useSiteFeatures()
   const locked = settings.submissions_locked
   const exportRef = useRef<HTMLDivElement>(null)
   const [copied, setCopied] = useState(false)
@@ -27,7 +27,7 @@ export function ShareBar({ squad, onLeaderboardSubmit }: ShareBarProps) {
   const [posted, setPosted] = useState<string | null>(null)
   const [failure, setFailure] = useState<{ prediction: string; message: string } | null>(null)
   const submitted = posted === prediction
-  const canPost = !loading && !locked && !squad.isPreview && squad.validation.isComplete && !submitting && !submitted
+  const canPost = !loading && !failed && !locked && !squad.isPreview && squad.validation.isComplete && !submitting && !submitted
 
   const useAsMySquad = () => {
     if (!window.confirm('Replace your saved squad with this squad, including any edits?')) return
@@ -131,7 +131,9 @@ export function ShareBar({ squad, onLeaderboardSubmit }: ShareBarProps) {
             <p className="text-sm font-semibold text-england-navy">Your prediction is auto-saved</p>
           )}
           <p role="status" className={locked ? 'mt-2 text-sm font-semibold text-amber-900' : 'text-xs text-slate-600'}>
-            {locked
+            {loading ? 'Checking submission status…'
+              : failed ? 'Posting is unavailable. You can still share and download your squad.'
+              : locked
               ? 'Leaderboard submissions are closed. You can still edit, share and download your squad.'
               : squad.isPreview
               ? 'Select “Use as my squad” before posting to the leaderboard.'
@@ -183,7 +185,7 @@ export function ShareBar({ squad, onLeaderboardSubmit }: ShareBarProps) {
               disabled={!canPost}
               className="rounded-lg bg-england-navy px-4 py-2 text-sm font-semibold text-white transition-colors hover:bg-slate-800 disabled:cursor-not-allowed disabled:opacity-50"
             >
-              {locked ? 'Submissions closed' : submitted ? 'Posted!' : submitting ? 'Posting…' : 'Post to leaderboard'}
+              {loading ? 'Checking…' : failed ? 'Posting unavailable' : locked ? 'Submissions closed' : submitted ? 'Posted!' : submitting ? 'Posting…' : 'Post to leaderboard'}
             </button>
           )}
           <button

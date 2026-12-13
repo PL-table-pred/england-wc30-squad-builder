@@ -13,25 +13,30 @@ export function BlogListPage() {
   const [posts, setPosts] = useState<BlogPost[]>([])
   const [loading, setLoading] = useState(true)
   const configured = isBlogConfigured()
-  const blogDisabled = !settingsLoading && !settings.blog_enabled && !isAdmin
+  const blogDisabled = !settings.blog_enabled && !isAdmin
 
   useEffect(() => {
+    if (settingsLoading) return
+    let cancelled = false
     if (blogDisabled) {
       setLoading(false)
       return
     }
     void (async () => {
       setLoading(true)
-      setPosts(await fetchPublishedBlogPosts())
+      const result = await fetchPublishedBlogPosts()
+      if (cancelled) return
+      setPosts(result)
       setLoading(false)
     })()
-  }, [blogDisabled])
+    return () => { cancelled = true }
+  }, [settingsLoading, blogDisabled])
 
   return (
     <div className="flex min-h-screen flex-col bg-slate-50">
       <Header />
       <main className="mx-auto w-full max-w-3xl flex-1 px-4 py-10 sm:px-6">
-        {blogDisabled ? (
+        {settingsLoading ? <p role="status">Loading…</p> : blogDisabled ? (
           <div className="rounded-xl border border-slate-200 bg-white p-8 text-center shadow-sm">
             <h1 className="text-2xl font-bold text-england-navy">Blog</h1>
             <p className="mt-3 text-slate-600">The blog is not available right now.</p>

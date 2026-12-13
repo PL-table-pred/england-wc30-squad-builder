@@ -92,6 +92,22 @@ test('leaderboard writes enforce the builder rules in PostgreSQL', async t => {
   const pair = { ...base, s: s.with(1, cp[0].i).with(2, 'custom:two'),
     cp: [...cp, { ...cp[0], i: 'custom:two', n: 'JOSE   TEST' }] }
   await assert.rejects(submit(encode(pair)), /duplicate/)
+  const leaderboard = async limit => (await db.query('SELECT get_leaderboard($1) AS result', [limit])).rows[0].result
+  assert.deepEqual(await leaderboard(20), { reference: null, entries: [] })
+  const publish = param => db.query("SELECT set_reference_squad($1, 'test-secret', 'England')", [param])
+  await publish(longParam)
+  assert.equal((await leaderboard(1)).entries[0].squad_param, longParam)
+  await publish(encode(original))
+  const { calculateSquadScore } = await server.ssrLoadModule('/src/utils/squadScore.ts')
+  const { decodeCompletePrediction } = await server.ssrLoadModule('/src/utils/shareSquad.ts')
+  const ranked = await leaderboard(100)
+  const scores = ranked.entries.map(row => calculateSquadScore(
+    decodeCompletePrediction(row.squad_param), decodeCompletePrediction(ranked.reference.squad_param),
+  ).total)
+  assert.deepEqual(scores, [...scores].sort((a, b) => b - a))
+  assert.equal(scores[0], 215)
+  assert.equal((await leaderboard(2)).entries.length, 2)
+  assert.deepEqual((await leaderboard(0)).entries, [])
   const { xi } = base
   for (const [patch, error] of [
     [{ s: s.slice(1) }, /26 different/],
@@ -110,6 +126,21 @@ test('leaderboard writes enforce the builder rules in PostgreSQL', async t => {
   ]) await assert.rejects(submit(encode({ ...base, ...patch })), error)
   await assert.rejects(submit('!'), /encoding/)
   await assert.rejects(db.query('INSERT INTO public.squad_predictions(squad_param) VALUES ($1)', [encode(base)]), /permission denied/)
+  // The best older predictions must survive a table larger than PostgREST's default row cap.
+  await db.exec('RESET ROLE')
+  const batch = Array.from({ length: 1001 }, (_, i) => {
+    const keeper = { i: 'custom:keeper', n: 'Extra keeper ' + i, p: 'GK', sp: 'GK' }
+    return encode({
+      ...original, cp: [keeper], s: s.with(0, keeper.i), c: s[1],
+      xi: { ...original.xi, gk: keeper.i },
+    })
+  })
+  await db.query('INSERT INTO squad_predictions(squad_param) SELECT unnest($1::text[])', [batch])
+  await db.exec('SET ROLE anon')
+  const top = await leaderboard(15)
+  assert.equal(top.entries.length, 15)
+  assert.ok(top.entries.some(e => e.id === retained))
+  assert.equal((await leaderboard(1000)).entries.length, 100)
   await db.exec("RESET ROLE; INSERT INTO app_settings VALUES ('submissions_locked','true') ON CONFLICT (key) DO UPDATE SET value = 'true'; SET ROLE authenticated;")
   await assert.rejects(submit(encode(base)), /closed/)
   await db.exec('RESET ROLE; UPDATE squad_predictions SET view_count = view_count + 1')

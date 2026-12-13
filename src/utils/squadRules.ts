@@ -1,5 +1,5 @@
-import { findCatalogPlayerByName, playerIdentity } from '../lib/customPlayers'
-import type { Formation, PitchSlot, Player, Position, SubPosition } from '../types/player'
+import { findCatalogPlayerByName, playerIdentity, customNameFits } from '../lib/customPlayers'
+import type { Formation, PitchSlot, Player, Position } from '../types/player'
 import { MAX_GOALKEEPERS, MAX_SQUAD_SIZE, MIN_GOALKEEPERS } from '../types/player'
 
 /** Sorted by number of defenders (first digit), then by shape. */
@@ -241,6 +241,9 @@ export function canAddPlayer(
   player: Player,
   selectedPlayers: Player[],
 ): { allowed: boolean; reason?: string } {
+  if (player.isCustom && !customNameFits(player.name)) {
+    return { allowed: false, reason: 'Shorten this name so your squad fits in a share link.' }
+  }
   if (!validCatalogRole(player)) return { allowed: false, reason: 'Check the player’s goalkeeper position' }
   const identity = playerIdentity(player)
   if (identity === 'name:') return { allowed: false, reason: 'Enter a player name' }
@@ -329,29 +332,38 @@ export function autoAssignStartingXI(
 ): Record<string, string | null> {
   const slots = FORMATION_SLOTS[formation]
   const startingXI = createEmptyStartingXI(formation)
-  const used = new Set<string>()
+  const assigned = new Map<string, string>()
+  const eligible = new Map(slots.map(slot => [
+    slot.id, selectedPlayers.filter(p => slot.subPositions.includes(p.subPosition)),
+  ]))
 
-  // Keep manual assignments in positions shared by both formations.
-  for (const slot of slots) {
-    const id = previousXI?.[slot.id]
-    if (id && !used.has(id) && selectedPlayers.some(
-      player => player.id === id && slot.subPositions.includes(player.subPosition),
-    )) {
-      startingXI[slot.id] = id
-      used.add(id)
+  // Start with compatible manual picks. Only move them if a vacancy needs it.
+  for (const { id } of slots) {
+    const playerId = previousXI?.[id]
+    if (playerId && !assigned.has(playerId) && eligible.get(id)?.some(p => p.id === playerId)) {
+      startingXI[id] = playerId
+      assigned.set(playerId, id)
     }
   }
 
-  for (const slot of slots) {
-    if (startingXI[slot.id]) continue
-    const match = selectedPlayers.find(
-      (player) =>
-        !used.has(player.id) && slot.subPositions.includes(player.subPosition as SubPosition),
-    )
-    if (match) {
-      startingXI[slot.id] = match.id
-      used.add(match.id)
-    }
+  // Find an augmenting path so a flexible player never blocks a full XI.
+  function fill(slotId: string, visited: Set<string>): boolean {
+    if (visited.has(slotId)) return false
+    visited.add(slotId)
+    const candidates = eligible.get(slotId) ?? []
+    const pick = candidates.find(p => !assigned.has(p.id)) ??
+      candidates.find(p => {
+        const current = assigned.get(p.id)
+        return current !== undefined && fill(current, visited)
+      })
+    if (!pick) return false
+    startingXI[slotId] = pick.id
+    assigned.set(pick.id, slotId)
+    return true
+  }
+
+  for (const { id } of slots) {
+    if (!startingXI[id]) fill(id, new Set())
   }
 
   return startingXI

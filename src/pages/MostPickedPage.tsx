@@ -16,6 +16,7 @@ import type { PickAggregationResult } from '../utils/aggregatePicks'
 export function MostPickedPage() {
   const { isAdmin } = useAuth()
   const { settings: siteSettings, loading: settingsLoading } = useSiteFeatures()
+  const statsDisabled = !siteSettings.stats_page_enabled && !isAdmin
   const configured = isSupabaseConfigured()
   const [stats, setStats] = useState<PickAggregationResult | null>(null)
   /** Admins only: optionally analyse seed accounts separately. Public always sees all submissions. */
@@ -46,17 +47,18 @@ export function MostPickedPage() {
   }, [configured, isAdmin, adminExcludeSeeds])
 
   useEffect(() => {
+    if (settingsLoading || statsDisabled) return
     void load()
-  }, [load])
+    return () => { latest.current++ }
+  }, [load, settingsLoading, statsDisabled])
 
   const total = stats?.totalSubmissions ?? 0
-  const statsDisabled = !settingsLoading && !siteSettings.stats_page_enabled && !isAdmin
 
   return (
     <div className="min-h-screen bg-slate-50">
       <Header />
       <main className="mx-auto max-w-7xl px-4 py-8 sm:px-6">
-        {statsDisabled ? (
+        {settingsLoading ? <p role="status">Loading…</p> : statsDisabled ? (
           <div className="rounded-xl border border-slate-200 bg-white p-8 text-center shadow-sm">
             <h1 className="text-2xl font-bold text-england-navy">Most picked</h1>
             <p className="mt-3 text-slate-600">Community stats are temporarily unavailable.</p>

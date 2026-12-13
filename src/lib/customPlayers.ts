@@ -21,6 +21,12 @@ export function normalizePlayerName(name: string): string {
     .trim()
 }
 
+// Budget for all 26 names including UTF-8 and JSON escaping within 8192 Base64 characters.
+export const CUSTOM_NAME_BYTES = 64
+export function customNameFits(name: string): boolean {
+  return new TextEncoder().encode(JSON.stringify(name)).length - 2 <= CUSTOM_NAME_BYTES
+}
+
 export function createCustomPlayer(
   name: string,
   position: Position,

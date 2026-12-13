@@ -25,6 +25,12 @@ The upgrade retains the earliest human entry for each equivalent prediction, or 
 
 Run `npm test` to replay the schema in isolated PostgreSQL with stubbed Supabase Auth objects and verify migration behavior.
 
+### Leaderboard ranking
+
+Apply `20261213010000_rank_predictions.sql` after the identity upgrade and before releasing the updated client. It backfills the XI, bench and captain identities for valid predictions. The leaderboard requests 15 results from `get_leaderboard` and receives the matching reference squad in the same response. The database scores all eligible rows against the current reference and caps results at 100. The statistics page and administrative exports still use paginated reads.
+
+If a future catalogue change remaps player identities, refresh the prediction keys and scoring data together in that migration. Scoring weights must match `src/utils/squadScore.ts`.
+
 ## Core tables
 
 ### `profiles`
@@ -61,6 +67,7 @@ Key/value config (`admin_secret`, `submissions_locked`).
 
 | Function | Who can call | Purpose |
 |----------|--------------|---------|
+| `get_leaderboard` | anon, authenticated | Ranked predictions and reference squad |
 | `submit_squad_prediction` | anon, authenticated | Post to leaderboard |
 | `increment_squad_views` | anon, authenticated | Track share views |
 | `set_reference_squad` | admin or secret | Publish answer key |

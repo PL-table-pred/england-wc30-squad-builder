@@ -1,27 +1,24 @@
 import { type FormEvent, useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
-import { fetchContestSettings, setContactEmail, setContestSettings } from '../../lib/admin'
+import { useSiteFeatures } from '../../contexts/SiteFeaturesContext'
+import { setContactEmail, setContestSettings } from '../../lib/admin'
 import { resolveContactEmail } from '../../lib/siteSettings'
 import { getContactEmail } from '../../lib/siteMeta'
 
 export function AdminSettingsPage() {
-  const [submissionsLocked, setSubmissionsLocked] = useState(false)
+  const { settings, loading, failed, applySettings } = useSiteFeatures()
+  const submissionsLocked = settings.submissions_locked
   const [contactEmail, setContactEmailInput] = useState('')
-  const [loading, setLoading] = useState(true)
   const [busy, setBusy] = useState(false)
   const [emailBusy, setEmailBusy] = useState(false)
   const [message, setMessage] = useState<string | null>(null)
   const [emailMessage, setEmailMessage] = useState<string | null>(null)
 
   useEffect(() => {
-    void (async () => {
-      setLoading(true)
-      const settings = await fetchContestSettings()
-      setSubmissionsLocked(settings.submissions_locked)
-      setContactEmailInput(settings.contact_email?.trim() ?? '')
-      setLoading(false)
-    })()
-  }, [])
+    setContactEmailInput(settings.contact_email?.trim() ?? '')
+  }, [settings.contact_email])
+
+  if (failed) return <p>Settings unavailable. Retry before editing.</p>
 
   async function save(locked: boolean) {
     setBusy(true)
@@ -34,7 +31,7 @@ export function AdminSettingsPage() {
       return
     }
 
-    setSubmissionsLocked(result.settings?.submissions_locked ?? locked)
+    applySettings(result.settings)
     setMessage(locked ? 'Submissions are now locked.' : 'Submissions are now open.')
   }
 
@@ -50,6 +47,7 @@ export function AdminSettingsPage() {
       return
     }
 
+    applySettings(result.settings)
     const saved = result.settings?.contact_email?.trim() ?? ''
     setContactEmailInput(saved)
     setEmailMessage(
@@ -117,7 +115,7 @@ export function AdminSettingsPage() {
             </div>
             <button
               type="submit"
-              disabled={emailBusy}
+              disabled={emailBusy || busy}
               className="rounded-lg bg-england-red px-4 py-2 text-sm font-semibold text-white hover:bg-red-700 disabled:opacity-50"
             >
               {emailBusy ? 'Saving…' : 'Save contact email'}
@@ -143,7 +141,7 @@ export function AdminSettingsPage() {
             <div className="mt-4 flex flex-wrap gap-2">
               <button
                 type="button"
-                disabled={busy || !submissionsLocked}
+                disabled={busy || emailBusy || !submissionsLocked}
                 onClick={() => void save(false)}
                 className="rounded-lg bg-emerald-600 px-4 py-2 text-sm font-semibold text-white hover:bg-emerald-700 disabled:opacity-50"
               >
@@ -151,7 +149,7 @@ export function AdminSettingsPage() {
               </button>
               <button
                 type="button"
-                disabled={busy || submissionsLocked}
+                disabled={busy || emailBusy || submissionsLocked}
                 onClick={() => void save(true)}
                 className="rounded-lg bg-amber-600 px-4 py-2 text-sm font-semibold text-white hover:bg-amber-700 disabled:opacity-50"
               >

@@ -22,7 +22,7 @@ const TIER_LABELS: Record<PoolTier, string> = {
 }
 
 export function AdminPlayerPoolPage() {
-  const { refresh: refreshSiteFeatures } = useSiteFeatures()
+  const { applySettings } = useSiteFeatures()
   const [settings, setSettings] = useState<SiteSettings | null>(null)
   const [u21Enabled, setU21Enabled] = useState(true)
   const [u18Enabled, setU18Enabled] = useState(true)
@@ -50,7 +50,7 @@ export function AdminPlayerPoolPage() {
   }
 
   useEffect(() => {
-    void load()
+    void load().catch(() => setLoading(false))
   }, [])
 
   const draftSettings = useMemo(
@@ -94,7 +94,7 @@ export function AdminPlayerPoolPage() {
       return
     }
     setSettings(normalizeSiteSettings(result.settings))
-    await refreshSiteFeatures()
+    applySettings(result.settings)
     setMessage('Feature settings saved.')
   }
 
@@ -108,7 +108,7 @@ export function AdminPlayerPoolPage() {
       return
     }
     setSettings(normalizeSiteSettings(result.settings))
-    await refreshSiteFeatures()
+    applySettings(result.settings)
     setMessage('Player visibility saved.')
   }
 
@@ -120,6 +120,9 @@ export function AdminPlayerPoolPage() {
       return next
     })
   }
+
+  if (loading) return <p>Loading player pool…</p>
+  if (!settings) return <p role="alert">Could not load player settings. Reload before editing.</p>
 
   return (
     <div className="space-y-8">
@@ -151,62 +154,58 @@ export function AdminPlayerPoolPage() {
         <p className="mt-1 text-sm text-slate-500">
           Turn entire youth squads or the community stats page on or off site-wide.
         </p>
-        {loading ? (
-          <p className="mt-4 text-sm text-slate-400">Loading…</p>
-        ) : (
-          <div className="mt-4 space-y-3">
-            <label className="flex cursor-pointer items-center gap-3 text-sm text-england-navy">
-              <input
-                type="checkbox"
-                checked={u21Enabled}
-                onChange={(e) => setU21Enabled(e.target.checked)}
-                className="rounded border-slate-300 text-england-red focus:ring-england-red"
-              />
-              <span>
-                <span className="font-semibold">England U21 pool</span> — {tierCounts.u21.total}{' '}
-                players
-              </span>
-            </label>
-            <label className="flex cursor-pointer items-center gap-3 text-sm text-england-navy">
-              <input
-                type="checkbox"
-                checked={u18Enabled}
-                onChange={(e) => setU18Enabled(e.target.checked)}
-                className="rounded border-slate-300 text-england-red focus:ring-england-red"
-              />
-              <span>
-                <span className="font-semibold">England U18 pool</span> — {tierCounts.u18.total}{' '}
-                players
-              </span>
-            </label>
-            <label className="flex cursor-pointer items-center gap-3 text-sm text-england-navy">
-              <input
-                type="checkbox"
-                checked={statsEnabled}
-                onChange={(e) => setStatsEnabled(e.target.checked)}
-                className="rounded border-slate-300 text-england-red focus:ring-england-red"
-              />
-              <span className="font-semibold">Most picked stats page</span> (/stats)
-            </label>
-            <label className="flex cursor-pointer items-center gap-3 text-sm text-england-navy">
-              <input
-                type="checkbox"
-                checked={blogEnabled}
-                onChange={(e) => setBlogEnabled(e.target.checked)}
-                className="rounded border-slate-300 text-england-red focus:ring-england-red"
-              />
-              <span className="font-semibold">Blog section</span> (/blog)
-            </label>
-            <button
-              type="button"
-              disabled={featuresBusy}
-              onClick={() => void saveFeatures()}
-              className="mt-2 rounded-lg bg-england-red px-4 py-2 text-sm font-semibold text-white hover:bg-red-700 disabled:opacity-50"
-            >
-              {featuresBusy ? 'Saving…' : 'Save feature toggles'}
-            </button>
-          </div>
-        )}
+        <div className="mt-4 space-y-3">
+          <label className="flex cursor-pointer items-center gap-3 text-sm text-england-navy">
+            <input
+              type="checkbox"
+              checked={u21Enabled}
+              onChange={(e) => setU21Enabled(e.target.checked)}
+              className="rounded border-slate-300 text-england-red focus:ring-england-red"
+            />
+            <span>
+              <span className="font-semibold">England U21 pool</span> — {tierCounts.u21.total}{' '}
+              players
+            </span>
+          </label>
+          <label className="flex cursor-pointer items-center gap-3 text-sm text-england-navy">
+            <input
+              type="checkbox"
+              checked={u18Enabled}
+              onChange={(e) => setU18Enabled(e.target.checked)}
+              className="rounded border-slate-300 text-england-red focus:ring-england-red"
+            />
+            <span>
+              <span className="font-semibold">England U18 pool</span> — {tierCounts.u18.total}{' '}
+              players
+            </span>
+          </label>
+          <label className="flex cursor-pointer items-center gap-3 text-sm text-england-navy">
+            <input
+              type="checkbox"
+              checked={statsEnabled}
+              onChange={(e) => setStatsEnabled(e.target.checked)}
+              className="rounded border-slate-300 text-england-red focus:ring-england-red"
+            />
+            <span className="font-semibold">Most picked stats page</span> (/stats)
+          </label>
+          <label className="flex cursor-pointer items-center gap-3 text-sm text-england-navy">
+            <input
+              type="checkbox"
+              checked={blogEnabled}
+              onChange={(e) => setBlogEnabled(e.target.checked)}
+              className="rounded border-slate-300 text-england-red focus:ring-england-red"
+            />
+            <span className="font-semibold">Blog section</span> (/blog)
+          </label>
+          <button
+            type="button"
+            disabled={featuresBusy || playersBusy}
+            onClick={() => void saveFeatures()}
+            className="mt-2 rounded-lg bg-england-red px-4 py-2 text-sm font-semibold text-white hover:bg-red-700 disabled:opacity-50"
+          >
+            {featuresBusy ? 'Saving…' : 'Save feature toggles'}
+          </button>
+        </div>
       </div>
 
       <div className="rounded-xl border border-slate-200 bg-white p-6 shadow-sm">
@@ -284,7 +283,7 @@ export function AdminPlayerPoolPage() {
 
         <button
           type="button"
-          disabled={playersBusy}
+          disabled={playersBusy || featuresBusy}
           onClick={() => void saveDisabledPlayers()}
           className="mt-4 rounded-lg bg-england-navy px-4 py-2 text-sm font-semibold text-white hover:bg-slate-800 disabled:opacity-50"
         >
