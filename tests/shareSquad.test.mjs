@@ -63,15 +63,22 @@ test('both previews reject malformed links, rosters, lineups and custom data', (
 })
 
 test('public pages have individual previews on the canonical domain', async () => {
+  const cards = new Set()
   for (const page of ['stats', 'leaderboard', 'about', 'privacy', 'terms', 'contact', 'blog']) {
     const req = request('page=' + page + '&origin=https://example.com&s=bad')
     const html = await (await preview(req)).text()
     assert.ok(html.includes('property="og:url" content="https://lionxi.co/' + page + '"'))
     assert.ok(html.includes('https://lionxi.co/api/og?page=' + page))
     assert.doesNotMatch(html, /example\.com|s=bad|http-equiv="refresh"/)
-    const svg = await (await image(req)).text()
-    assert.ok(svg.includes(html.match(/<title>(.*?)<\/title>/)[1]))
+    const response = await image(req)
+    assert.equal(response.headers.get('content-type'), 'image/png')
+    const png = Buffer.from(await response.arrayBuffer())
+    assert.equal(png.subarray(0, 8).toString('hex'), '89504e470d0a1a0a')
+    assert.equal(png.readUInt32BE(16), 1200)
+    assert.equal(png.readUInt32BE(20), 630)
+    cards.add(png.toString('base64'))
   }
+  assert.equal(cards.size, 7)
 })
 
 test('only valid squad links are retained in social metadata', async () => {

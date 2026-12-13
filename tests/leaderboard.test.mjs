@@ -108,6 +108,24 @@ test('leaderboard writes enforce the builder rules in PostgreSQL', async t => {
   assert.equal(scores[0], 215)
   assert.equal((await leaderboard(2)).entries.length, 2)
   assert.deepEqual((await leaderboard(0)).entries, [])
+  const stats = async bots => (await db.query('SELECT get_pick_stats($1) AS result', [bots])).rows[0].result
+  const { aggregateSquads } = await server.ssrLoadModule('/src/utils/aggregatePicks.ts')
+  for (const includeBots of [false, true]) {
+    const expected = aggregateSquads(ranked.entries.map(row => ({
+      ...decodeCompletePrediction(row.squad_param), _isBot: row.is_bot,
+    })), { includeBots })
+    const summary = await stats(includeBots)
+    assert.equal(summary.humanSubmissions, expected.humanSubmissions)
+    assert.equal(summary.botSubmissions, 1)
+    assert.equal(summary.formations['4-3-3'], expected.formations.find(f => f.formation === '4-3-3').count)
+    for (const pick of summary.players) {
+      const match = expected.players.find(p => p.key === pick.key)
+      assert.equal(pick.inSquad, match.inSquad)
+      assert.equal(pick.inXI, match.inXI)
+      assert.equal(pick.asCaptain, match.asCaptain)
+      if (match.isCustom) assert.deepEqual(pick.label, [match.displayName, match.position])
+    }
+  }
   const { xi } = base
   for (const [patch, error] of [
     [{ s: s.slice(1) }, /26 different/],
@@ -137,6 +155,10 @@ test('leaderboard writes enforce the builder rules in PostgreSQL', async t => {
   })
   await db.query('INSERT INTO squad_predictions(squad_param) SELECT unnest($1::text[])', [batch])
   await db.exec('SET ROLE anon')
+  const bulkStats = await stats(true)
+  assert.ok(bulkStats.humanSubmissions > 1000)
+  assert.ok(bulkStats.players.length <= 85)
+  assert.ok(bulkStats.players.some(p => p.inSquad > 1000))
   const top = await leaderboard(15)
   assert.equal(top.entries.length, 15)
   assert.ok(top.entries.some(e => e.id === retained))

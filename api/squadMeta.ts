@@ -28,17 +28,9 @@ function labelForId(id: string, customById: Map<string, string>): string {
   return customById.get(id) ?? PLAYERS_BY_ID[id]?.name ?? 'Custom pick'
 }
 
-export function escapeXml(value: string): string {
-  return value
-    .replace(/&/g, '&amp;')
-    .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;')
-}
-
 const pages = new Map([
   ['leaderboard', ['Squad leaderboard', 'Compare England squad predictions and see how fans rank.']],
-  ['stats', ['Most picked players', 'See which England players fans pick most often for 2030.']],
+  ['stats', ['Most picked players', 'Compare fan predictions and generated squads for England in 2030.']],
   ['blog', ['LionXI blog', 'Read about England players and World Cup squad predictions.']],
   ['about', ['About LionXI', 'Learn how the England 2030 squad builder works.']],
   ['contact', ['Contact LionXI', 'Send feedback or report a problem with the squad builder.']],

@@ -1,54 +1,48 @@
-import { previewMeta, escapeXml } from './squadMeta'
+import { ImageResponse } from '@vercel/og'
+import { createElement as h, type CSSProperties, type ReactNode } from 'react'
+import { previewMeta } from './squadMeta'
 
-export const config = {
-  runtime: 'edge',
+export const config = { runtime: 'edge' }
+
+function box(style: CSSProperties, ...children: ReactNode[]) {
+  return h('div', { style: { display: 'flex', ...style } }, ...children)
 }
 
-const SITE = 'lionxi.co'
-
-function truncate(text: string, max: number): string {
-  if (text.length <= max) return text
-  return `${text.slice(0, max - 1)}…`
+function shorten(value: string, limit: number) {
+  const chars = Array.from(value.trim())
+  return chars.length <= limit ? value : chars.slice(0, limit - 1).join('') + '…'
 }
 
 export default async function handler(request: Request) {
-  const { searchParams } = new URL(request.url)
-  const preview = await previewMeta(searchParams)
-  const meta = preview.squad
-  const isPage = preview.path !== '/' && !meta
-  const title = meta ? `England WC '30 · ${meta.formation}` : preview.title
-  const subtitle = isPage ? preview.description : meta
-    ? `${meta.playerCount}/26 players${meta.captainLabel ? ` · Captain: ${meta.captainLabel}` : ''}`
-    : 'Build & share your 2030 Three Lions squad prediction'
-
-  const starters = isPage ? 'LionXI · England 2030' : meta?.starterLabels.length
-    ? meta.starterLabels.join(' · ')
-    : 'Pick 26 players · Choose formation · Share your link'
-
-  const svg = `<?xml version="1.0" encoding="UTF-8"?>
-<svg width="1200" height="630" viewBox="0 0 1200 630" xmlns="http://www.w3.org/2000/svg">
-  <defs>
-    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
-      <stop offset="0%" stop-color="#1e293b"/>
-      <stop offset="50%" stop-color="#0f172a"/>
-      <stop offset="100%" stop-color="#1a0a0a"/>
-    </linearGradient>
-  </defs>
-  <rect width="1200" height="630" fill="url(#bg)"/>
-  <rect x="56" y="56" width="72" height="72" rx="12" fill="#CE1124"/>
-  <text x="92" y="108" text-anchor="middle" fill="#ffffff" font-size="28" font-family="system-ui,sans-serif">🏴</text>
-  <text x="148" y="88" fill="#ffffff" opacity="0.85" font-size="28" font-family="system-ui,sans-serif">England WC '30</text>
-  <text x="148" y="148" fill="#ffffff" font-size="48" font-weight="700" font-family="system-ui,sans-serif">${escapeXml(truncate(title, 48))}</text>
-  <text x="56" y="280" fill="#ffffff" font-size="32" font-weight="600" font-family="system-ui,sans-serif">${escapeXml(truncate(subtitle, 72))}</text>
-  <text x="56" y="340" fill="#ffffff" opacity="0.75" font-size="22" font-family="system-ui,sans-serif">${escapeXml(truncate(starters, 120))}</text>
-  <text x="56" y="580" fill="#ffffff" opacity="0.6" font-size="22" font-family="system-ui,sans-serif">${SITE}</text>
-  <text x="1144" y="580" text-anchor="end" fill="#ffffff" opacity="0.6" font-size="20" font-family="system-ui,sans-serif">Fan prediction · Not affiliated with The FA</text>
-</svg>`
-
-  return new Response(svg, {
-    headers: {
-      'Content-Type': 'image/svg+xml; charset=utf-8',
-      'Cache-Control': 'public, s-maxage=3600, stale-while-revalidate=86400',
-    },
+  const preview = await previewMeta(new URL(request.url).searchParams)
+  const squad = preview.squad
+  const title = squad ? `England · ${squad.formation}` : shorten(preview.title, 52)
+  const subtitle = squad
+    ? `${squad.playerCount}/26 players${squad.captainLabel ? '   ·   Captain ' + shorten(squad.captainLabel, 32) : ''}`
+    : preview.path === '/' ? 'Pick 26 players, choose your starting XI and share your prediction.'
+    : shorten(preview.description, 100)
+  const detail = squad?.starterLabels.length
+    ? shorten(squad.starterLabels.join('  ·  '), 77)
+    : 'England  /  World Cup 2030'
+  const flag = box({ width: 76, height: 50, backgroundColor: 'white', position: 'relative' },
+    box({ position: 'absolute', top: 20, width: 76, height: 10, backgroundColor: '#ce1124' }),
+    box({ position: 'absolute', left: 33, width: 10, height: 50, backgroundColor: '#ce1124' }),
+  )
+  const card = box({
+    width: '100%', height: '100%', flexDirection: 'column', padding: '56px 72px',
+    backgroundColor: '#0b1936', color: '#ffffff', borderTop: '14px solid #ce1124',
+  },
+    box({ alignItems: 'center', justifyContent: 'space-between', fontSize: 34 },
+      box({ alignItems: 'center' }, flag, box({ marginLeft: 22, fontWeight: 700 }, 'LionXI')),
+      box({ fontSize: 24, color: '#b7c8e8', letterSpacing: 4 }, 'ENGLAND 2030')),
+    box({ flexDirection: 'column', flexGrow: 1, justifyContent: 'center' },
+      box({ fontSize: title.length > 32 ? 57 : 74, fontWeight: 700, lineHeight: 1.1, lineClamp: 2 }, title),
+      box({ fontSize: 34, color: '#dae6ff', marginTop: 24, lineClamp: 2 }, subtitle)),
+    box({ borderTop: '2px solid #465775', paddingTop: 24, justifyContent: 'space-between', fontSize: 23 },
+      box({ color: '#bfceed', maxWidth: 855, lineClamp: 1 }, detail), box({}, 'lionxi.co')),
+  )
+  return new ImageResponse(card, {
+    width: 1200, height: 630,
+    headers: { 'Cache-Control': 'public, s-maxage=3600, stale-while-revalidate=86400' },
   })
 }

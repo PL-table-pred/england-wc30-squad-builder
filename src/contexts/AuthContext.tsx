@@ -24,6 +24,8 @@ interface AuthContextValue {
   adminSecretUnlocked: boolean
   unlockAdminSecret: () => void
   loading: boolean
+  profileLoading: boolean
+  profileFailed: boolean
   configured: boolean
   signIn: (email: string, password: string) => Promise<{ error?: string }>
   signUp: (input: {
@@ -53,6 +55,7 @@ async function fetchProfile(userId: string): Promise<Profile | null> {
     .from('profiles')
     .select('id, email, display_name, role, audience_type, publication, created_at')
     .eq('id', userId)
+    .abortSignal(AbortSignal.timeout(10000))
     .maybeSingle()
 
   if (error) {
@@ -74,12 +77,17 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [session, setSession] = useState<Session | null>(null)
   const [loadedProfile, setProfile] = useState<Profile | null>(null)
   const profile = loadedProfile && loadedProfile.id === session?.user.id ? loadedProfile : null
+  const [failedProfileId, setFailedProfileId] = useState<string | null>(null)
+  const [expired, setExpired] = useState(false)
+  const profileFailed = !!session && failedProfileId === session.user.id
+  const profileLoading = !!session && !profile && !profileFailed
   const profileRequest = useRef(0)
   const [adminSecretUnlocked, setAdminSecretUnlocked] = useState(() => hasAdminSecretSession())
   const [loading, setLoading] = useState(configured)
 
   const clearAccess = useCallback(() => {
     profileRequest.current++
+    setFailedProfileId(null)
     clearAdminSecretSession()
     setAdminSecretUnlocked(false)
     setProfile(null)
@@ -92,8 +100,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       setProfile(null)
       return
     }
-    const row = await fetchProfile(session.user.id)
-    if (request === profileRequest.current) setProfile(row)
+    setFailedProfileId(null)
+    const row = await fetchProfile(session.user.id).catch(() => null)
+    if (request !== profileRequest.current) return
+    setProfile(row)
+    if (!row) setFailedProfileId(session.user.id)
   }, [session?.user])
 
   useEffect(() => {
@@ -109,6 +120,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       data: { subscription },
     } = supabase.auth.onAuthStateChange((event, nextSession) => {
       if (event === 'SIGNED_OUT') clearAccess()
+      if (nextSession || event === 'SIGNED_OUT') setExpired(false)
       setSession(nextSession)
       setLoading(false)
     })
@@ -117,6 +129,31 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       subscription.unsubscribe()
     }
   }, [clearAccess])
+
+  // Supabase normally rotates the token before expiry. Drop stale UI access
+  // if rotation stalls offline, including when a suspended tab wakes up.
+  useEffect(() => {
+    if (!session?.expires_at) return
+    const deadline = session.expires_at * 1000
+    let timer: number
+    const check = () => {
+      window.clearTimeout(timer)
+      const remaining = deadline - Date.now()
+      if (remaining > 0) {
+        timer = window.setTimeout(check, Math.min(remaining, 2147483647))
+        return
+      }
+      clearAccess()
+      setSession(null)
+      setExpired(true)
+    }
+    check()
+    window.addEventListener('focus', check)
+    return () => {
+      window.clearTimeout(timer)
+      window.removeEventListener('focus', check)
+    }
+  }, [session, clearAccess])
 
   useEffect(() => {
     if (!session?.user) {
@@ -324,6 +361,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       adminSecretUnlocked,
       unlockAdminSecret,
       loading,
+      profileLoading,
+      profileFailed,
       configured,
       signIn,
       signUp,
@@ -341,6 +380,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       adminSecretUnlocked,
       unlockAdminSecret,
       loading,
+      profileLoading,
+      profileFailed,
       configured,
       signIn,
       signUp,
@@ -352,7 +393,16 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     ],
   )
 
-  return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>
+  return (
+    <AuthContext.Provider value={value}>
+      {expired && (
+        <p role="status" className="bg-amber-50 p-3 text-center text-sm text-amber-950">
+          Your session expired. Log in again to continue using your account.
+        </p>
+      )}
+      {children}
+    </AuthContext.Provider>
+  )
 }
 
 export function useAuth(): AuthContextValue {

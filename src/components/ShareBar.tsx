@@ -123,6 +123,10 @@ export function ShareBar({ squad, onLeaderboardSubmit }: ShareBarProps) {
                 </Link>
               </div>
             </>
+          ) : squad.repairedDraft && !squad.storageFailed ? (
+            <p role="status" className="text-sm font-semibold text-amber-900">
+              We repaired your saved squad. Review the picks before editing. Your next edit will save the repaired version.
+            </p>
           ) : squad.storageFailed ? (
             <p role="alert" className="text-sm font-semibold text-rose-700">
               Browser storage failed. Copy the share link before leaving to keep your changes.

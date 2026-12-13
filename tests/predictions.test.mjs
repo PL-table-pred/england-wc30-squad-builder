@@ -78,26 +78,23 @@ test('custom captain and substitute match catalogue players in either direction'
   assert.equal(calculateSquadScore(copy, original).total, 215)
 })
 
-test('leaderboard requests one ranked page while stats paginate and reject partial fetches', async t => {
+test('leaderboard and statistics each use one bounded request and propagate failures', async t => {
   const complete = encodeSquadToUrl(ref)
   const draft = encodeSquadToUrl({ ...ref, captainId: null })
   assert.ok(decodeSquadFromUrl(draft))
   assert.equal(decodeCompletePrediction(draft), null)
-  const rows = Array.from({ length: 1002 }, (_, index) => ({
-    id: String(index).padStart(4, '0'), created_at: new Date(2000000 - index * 1000).toISOString(),
-    squad_param: index === 1001 ? complete : draft,
-  }))
   let fail = false
   t.mock.method(globalThis, 'fetch', async input => {
     const url = new URL(input.url ?? input)
+    if (fail) return Response.json({ message: 'page failed' }, { status: 400 })
     if (url.pathname.endsWith('/rpc/get_leaderboard')) {
-      if (fail) return Response.json({ message: 'page failed' }, { status: 400 })
-      return Response.json({ reference: { squad_param: complete }, entries: [rows[1001]] })
+      return Response.json({ reference: { squad_param: complete }, entries: [{ id: '1001', squad_param: complete }] })
     }
-    const cursor = url.searchParams.get('id')
-    if (cursor && fail) return Response.json({ message: 'page failed' }, { status: 400 })
-    const from = cursor ? Number(cursor.slice(3)) + 1 : 0
-    return Response.json(rows.slice(from, from + 300))
+    assert.ok(url.pathname.endsWith('/rpc/get_pick_stats'))
+    return Response.json({
+      humanSubmissions: 1, botSubmissions: 2, formations: { '4-3-3': 1 },
+      players: [{ key: 'name:test', label: ['Test', 'GK'], inSquad: 1, inXI: 0, asCaptain: 1 }],
+    })
   })
   const { fetchLeaderboard } = await load('lib/leaderboard')
   const { fetchPickStats } = await load('lib/pickStats')
@@ -105,7 +102,12 @@ test('leaderboard requests one ranked page while stats paginate and reject parti
   assert.equal(globalThis.fetch.mock.callCount(), 1)
   assert.deepEqual(entries.map(row => row.id), ['1001'])
   assert.equal(entries[0].score.total, 215)
-  assert.equal((await fetchPickStats()).totalSubmissions, 1)
+  const stats = await fetchPickStats()
+  assert.equal(globalThis.fetch.mock.callCount(), 2)
+  assert.equal(stats.totalSubmissions, 1)
+  assert.equal(stats.formations[0].share, 1)
+  assert.equal(stats.topCaptains[0].displayName, 'Test')
+  assert.equal(stats.players[0].onBench, 1)
   fail = true
   await assert.rejects(fetchLeaderboard(), /page failed/)
   await assert.rejects(fetchPickStats(), /page failed/)
@@ -210,4 +212,27 @@ test('custom names fit a full share link even with escaped or multibyte characte
       [k, players[squad.findIndex(p => p.id === id)].id])),
   }
   assert.ok(decodeCompletePrediction(encodeSquadToUrl(state)))
+})
+
+test('draft recovery repairs stale IDs, custom roles, duplicate starters and captains', async () => {
+  const { recoverDraft } = await load('utils/recoverDraft')
+  const gk = keepers[0].id
+  const cb = outfield[0].id
+  const raw = {
+    formation: 'old', selectedIds: [null, 'missing', 'constructor', gk, gk, cb, 'custom:a', 'custom:b'],
+    customPlayers: { 'custom:a': { name: 'Example', position: 'MID' }, 'custom:b': { name: 7 } },
+    startingXI: { gk, cb1: cb, cb2: cb, st: gk, old: 'missing' }, captainId: 'missing',
+  }
+  const { state, repaired } = recoverDraft(raw)
+  assert.ok(repaired)
+  assert.equal(state.formation, '4-3-3')
+  assert.deepEqual(state.selectedIds, [gk, cb, 'custom:a'])
+  assert.equal(state.customPlayers['custom:a'].subPosition, 'CM')
+  assert.equal(state.startingXI.cb2, null)
+  assert.equal(state.startingXI.st, null)
+  assert.equal(state.captainId, null)
+  assert.ok(decodeSquadFromUrl(encodeSquadToUrl(state)))
+  assert.equal(recoverDraft(state).repaired, false)
+  assert.deepEqual(recoverDraft({ startingXI: { gk } }).state.selectedIds, [gk])
+  assert.throws(() => recoverDraft(null))
 })

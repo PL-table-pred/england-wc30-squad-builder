@@ -4,7 +4,7 @@ import { useAuth } from '../../contexts/AuthContext'
 import { AdminSecretGate } from './AdminSecretGate'
 
 export function AdminRoute({ children }: { children: React.ReactNode }) {
-  const { isProfileAdmin, adminSecretUnlocked, loading, configured } = useAuth()
+  const { isProfileAdmin, adminSecretUnlocked, loading, profileLoading, profileFailed, refreshProfile, configured } = useAuth()
   useEffect(() => {
     window.scrollTo(0, 0)
   }, [])
@@ -17,7 +17,7 @@ export function AdminRoute({ children }: { children: React.ReactNode }) {
     )
   }
 
-  if (loading) {
+  if (loading || (profileLoading && !adminSecretUnlocked)) {
     return (
       <div className="flex min-h-[40vh] items-center justify-center text-sm text-slate-400">
         Loading…
@@ -32,6 +32,12 @@ export function AdminRoute({ children }: { children: React.ReactNode }) {
   if (!adminSecretUnlocked) {
     return (
       <div className="min-h-screen bg-slate-50 px-4 py-16">
+        {profileFailed && (
+          <p role="alert" className="mb-4 text-center text-sm text-slate-700">
+            Could not load your profile.{' '}
+            <button type="button" className="font-semibold underline" onClick={() => void refreshProfile()}>Retry profile</button>
+          </p>
+        )}
         <AdminSecretGate />
       </div>
     )

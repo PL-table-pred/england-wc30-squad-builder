@@ -96,6 +96,37 @@ def exercise(browser, width):
     page.close()
 
 
+def recovery_and_motion(browser):
+    page = browser.new_page(reduced_motion="reduce")
+    page.set_default_timeout(10000)
+    page.add_init_script("""
+      window.scrollModes = []
+      const scroll = Element.prototype.scrollIntoView
+      Element.prototype.scrollIntoView = function (options) {
+        if (this.id === 'builder') scrollModes.push(options?.behavior)
+        return scroll.call(this, options)
+      }
+      window.originalDraft = JSON.stringify({
+        selectedIds: ['gk-pickford', 'missing', 'gk-pickford'], formation: '4-3-3',
+        startingXI: {gk: 'gk-pickford'}, captainId: 'missing'
+      })
+      localStorage.setItem('england-wc30-squad', originalDraft)
+    """)
+    page.goto("http://localhost:5187/#builder")
+    page.get_by_text("We repaired your saved squad.", exact=False).wait_for()
+    assert page.evaluate("localStorage.getItem('england-wc30-squad') === originalDraft")
+    page.wait_for_function("scrollModes.includes('instant')")
+    page.get_by_role("button", name="Build your squad", exact=True).first.click()
+    assert page.evaluate("scrollModes.length >= 2 && scrollModes.every(m => m === 'instant')")
+    page.get_by_role("button", name="GK, Jordan Pickford", exact=True).first.click()
+    page.get_by_role("button", name="Move to bench").click()
+    page.wait_for_function("localStorage.getItem('england-wc30-squad') !== originalDraft")
+    saved = page.evaluate("JSON.parse(localStorage.getItem('england-wc30-squad'))")
+    assert saved["selectedIds"] == ["gk-pickford"] and saved["captainId"] is None
+    page.close()
+    print("Draft recovery and reduced motion passed")
+
+
 with sync_playwright() as pw:
     for engine in (pw.chromium, pw.webkit):
         path = None
@@ -103,6 +134,7 @@ with sync_playwright() as pw:
             path = shutil.which("chromium")
         browser = engine.launch(executable_path=path)
         print(engine.name)
+        recovery_and_motion(browser)
         for width in (390, 320):
             exercise(browser, width)
         browser.close()

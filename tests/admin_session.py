@@ -97,6 +97,87 @@ def settings_checks(browser):
     print("Disabled pages, lock propagation and settings retry passed")
 
 
+def profile_checks(browser):
+    page = browser.new_page()
+    page.set_default_timeout(10000)
+    page.clock.install()
+    errors = []
+    page.on("pageerror", lambda error: errors.append(str(error)))
+    pending = []
+    retry = False
+    user = {"id": "test-profile", "email": "example@test.invalid", "user_metadata": {}}
+
+    def respond(route):
+        url = route.request.url
+        if "/auth/v1/token" in url:
+            if "refresh_token" in url:
+                route.abort()
+                return
+            route.fulfill(json={"user": user, "access_token": "local-test", "refresh_token": "local-only",
+                                "token_type": "bearer", "expires_in": 3600})
+        elif "/rest/v1/profiles" in url:
+            if retry:
+                route.fulfill(json=[{**user, "role": "admin"}])
+            else:
+                pending.append(route)
+        elif "/auth/v1/user" in url:
+            route.fulfill(json=user)
+        else:
+            route.fulfill(json={"disabled_player_ids": [], "submissions_locked": False,
+                                "blog_enabled": True, "stats_page_enabled": True,
+                                "youth_u21_enabled": True, "youth_u18_enabled": True})
+
+    page.route("https://test.invalid/**", respond)
+    page.goto("http://localhost:5194/login?redirect=/admin/reference")
+    page.locator('input[type=email]').fill(user["email"])
+    page.locator('input[type=password]').fill("local-test-only")
+    with page.expect_request("**/profiles?*"):
+        page.get_by_role("button", name="Log in", exact=True).click()
+    page.wait_for_url("**/admin/reference")
+    page.get_by_text("Loading…", exact=True).first.wait_for()
+    assert not page.get_by_text("Unlock admin").count()
+    assert pending
+    for route in pending:
+        route.fulfill(status=400, json={"message": "Temporary profile failure"})
+    retry = True
+    page.get_by_role("button", name="Retry profile").click()
+    page.get_by_role("heading", name="Reference squad", exact=True).wait_for()
+    page.clock.fast_forward(3601000)
+    page.get_by_text("Your session expired.", exact=False).wait_for()
+    assert not page.get_by_role("heading", name="Reference squad", exact=True).count()
+    assert not errors, errors
+    page.close()
+    print("Delayed profile, retry and session expiry passed")
+
+
+def statistics_checks(browser):
+    page = browser.new_page(viewport={"width": 320, "height": 844})
+    page.set_default_timeout(10000)
+
+    def respond(route):
+        if route.request.url.endswith("/get_pick_stats"):
+            included = route.request.post_data_json["p_include_bots"]
+            n = 5 if included else 2
+            route.fulfill(json={"humanSubmissions": 2, "botSubmissions": 3,
+                                "formations": {"4-3-3": n},
+                                "players": [{"key": "gk-pickford", "label": None,
+                                             "inSquad": n, "inXI": n, "asCaptain": 1}]})
+        else:
+            route.fulfill(json={"disabled_player_ids": [], "submissions_locked": False,
+                                "blog_enabled": True, "stats_page_enabled": True,
+                                "youth_u21_enabled": True, "youth_u18_enabled": True})
+
+    page.route("https://test.invalid/**", respond)
+    page.goto("http://localhost:5194/stats")
+    page.get_by_text("2 human · 3 generated included").wait_for()
+    page.get_by_text("20%", exact=True).first.wait_for()
+    page.get_by_label("Include generated squads").uncheck()
+    page.get_by_text("2 human · 3 generated excluded").wait_for()
+    page.get_by_text("50%", exact=True).first.wait_for()
+    page.close()
+    print("Human and generated pick rates passed")
+
+
 with sync_playwright() as pw:
     path = None if Path(pw.chromium.executable_path).exists() else shutil.which("chromium")
     browser = pw.chromium.launch(executable_path=path)
@@ -104,4 +185,6 @@ with sync_playwright() as pw:
         exercise(browser, blocked)
         print("Admin logout passed with session storage", "blocked" if blocked else "available")
     settings_checks(browser)
+    profile_checks(browser)
+    statistics_checks(browser)
     browser.close()

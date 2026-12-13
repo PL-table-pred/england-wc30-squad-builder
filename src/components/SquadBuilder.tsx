@@ -19,11 +19,11 @@ interface SquadBuilderProps {
 }
 
 export function SquadBuilder({ squad }: SquadBuilderProps) {
-  const { isAdmin, isProfileAdmin } = useAuth()
+  const { isAdmin, isProfileAdmin, loading, profileLoading } = useAuth()
   const [mobileTab, setMobileTab] = useState<MobileTab>('pitch')
 
   const showAdminSection = isAdminMode() && isAdmin
-  const needsAdminUnlock = isAdminMode() && !isAdmin
+  const needsAdminUnlock = isAdminMode() && !isAdmin && !loading && !profileLoading
 
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {

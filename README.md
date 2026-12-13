@@ -86,7 +86,11 @@ python -m playwright install chromium webkit
 python tests/mobile.py
 ```
 
-The tests cover 320px and 390px mobile layouts. Chromium simulates touch dragging. WebKit exercises the tap-based bench action. Both check keyboard focus, undo, custom players and PNG downloads.
+The tests cover 320px and 390px mobile layouts. Chromium simulates touch dragging. WebKit exercises the tap-based bench action. Both check keyboard focus, undo, custom players, draft recovery, reduced motion and PNG downloads.
+
+The production social image handler uses `@vercel/og` to return a 1200 × 630 PNG. The Node tests render these images locally and check their dimensions and content type. The Vite preview server only serves the browser app.
+
+For the mocked account and site settings checks, run `VITE_SUPABASE_URL=https://test.invalid VITE_SUPABASE_ANON_KEY=test-only npm run dev -- --port 5194 --strictPort` in a POSIX shell and `python tests/admin_session.py` in another terminal. These tests use simulated responses and do not need a Supabase account.
 
 Before a release, check Safari on an iPhone and Chrome on an Android phone. Drag a starter toward the screen edge until the bench scrolls into view, release over the bench, then undo. Open the picker with the on-screen keyboard, add a substitute and confirm the XI stays intact. Save a PNG and inspect the pitch and bench for missing or clipped names.
 

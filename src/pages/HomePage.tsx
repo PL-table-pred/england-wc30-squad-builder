@@ -1,3 +1,4 @@
+import { scrollToSection } from '../utils/scroll'
 import { Link } from 'react-router-dom'
 import { useEffect } from 'react'
 import { useSquad } from '../hooks/useSquad'
@@ -25,7 +26,7 @@ export function HomePage({ shareParam }: { shareParam: string | null }) {
   }
 
   const scrollToBuilder = () => {
-    document.getElementById('builder')?.scrollIntoView({ behavior: 'smooth' })
+    scrollToSection(document.getElementById('builder'))
   }
 
   return (

@@ -19,8 +19,7 @@ export function MostPickedPage() {
   const statsDisabled = !siteSettings.stats_page_enabled && !isAdmin
   const configured = isSupabaseConfigured()
   const [stats, setStats] = useState<PickAggregationResult | null>(null)
-  /** Admins only: optionally analyse seed accounts separately. Public always sees all submissions. */
-  const [adminExcludeSeeds, setAdminExcludeSeeds] = useState(false)
+  const [includeBots, setIncludeBots] = useState(true)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
 
@@ -34,7 +33,6 @@ export function MostPickedPage() {
     setLoading(true)
     setError(null)
     try {
-      const includeBots = !isAdmin || !adminExcludeSeeds
       const result = await fetchPickStats({ includeBots })
       if (request === latest.current) setStats(result)
     } catch {
@@ -44,7 +42,7 @@ export function MostPickedPage() {
     } finally {
       if (request === latest.current) setLoading(false)
     }
-  }, [configured, isAdmin, adminExcludeSeeds])
+  }, [configured, includeBots])
 
   useEffect(() => {
     if (settingsLoading || statsDisabled) return
@@ -73,8 +71,7 @@ export function MostPickedPage() {
             <p className="text-sm font-semibold uppercase tracking-widest text-england-red">Community</p>
             <h1 className="mt-1 text-3xl font-extrabold text-england-navy sm:text-4xl">Most picked</h1>
             <p className="mt-2 max-w-2xl text-slate-600">
-              Aggregated from every squad on the leaderboard — who fans and journalists are backing for
-              2030.
+              Compare England picks from fans and journalists. Generated squads are included by default.
             </p>
           </div>
           <div className="flex flex-wrap items-center gap-2">
@@ -108,24 +105,25 @@ export function MostPickedPage() {
                   'Statistics unavailable'
                 ) : stats ? (
                   <>
-                    <span className="font-semibold text-england-navy">{total}</span> squads analysed
+                    <span className="font-semibold text-england-navy">{total}</span> {total === 1 ? 'squad' : 'squads'} analysed
+                    <span className="block">
+                      {stats.humanSubmissions} human · {stats.botSubmissions} generated {includeBots ? 'included' : 'excluded'}
+                    </span>
                   </>
                 ) : (
                   'No submissions yet'
                 )}
               </div>
               <div className="flex flex-wrap items-center gap-3">
-                {isAdmin && (
-                  <label className="flex cursor-pointer items-center gap-2 text-sm text-slate-600">
-                    <input
-                      type="checkbox"
-                      checked={adminExcludeSeeds}
-                      onChange={(e) => setAdminExcludeSeeds(e.target.checked)}
-                      className="rounded border-slate-300 text-england-red focus:ring-england-red"
-                    />
-                    Admin: exclude seed accounts
-                  </label>
-                )}
+                <label className="flex cursor-pointer items-center gap-2 text-sm text-slate-600">
+                  <input
+                    type="checkbox"
+                    checked={includeBots}
+                    onChange={(e) => setIncludeBots(e.target.checked)}
+                    className="rounded border-slate-300 text-england-red focus:ring-england-red"
+                  />
+                  Include generated squads
+                </label>
                 <button
                   type="button"
                   onClick={() => void load()}
@@ -175,7 +173,7 @@ export function MostPickedPage() {
               </div>
             ) : !error ? (
               <p className="mt-8 text-sm text-slate-400">
-                No leaderboard submissions yet.{' '}
+                {includeBots ? 'No leaderboard submissions yet.' : 'No human submissions yet.'}{' '}
                 <Link to="/#builder" className="font-semibold text-england-red hover:underline">
                   Submit the first squad
                 </Link>

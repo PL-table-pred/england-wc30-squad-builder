@@ -1,3 +1,4 @@
+import { scrollToSection } from './utils/scroll'
 import { lazy, Suspense, useEffect } from 'react'
 import { BrowserRouter, Route, Routes, useLocation } from 'react-router-dom'
 import { AuthProvider } from './contexts/AuthContext'
@@ -35,7 +36,7 @@ function AppRoutes() {
       const id = location.hash.replace('#', '')
       const el = document.getElementById(id)
       if (el) {
-        el.scrollIntoView({ behavior: 'smooth' })
+        scrollToSection(el)
       }
     }
   }, [location.pathname, location.hash])

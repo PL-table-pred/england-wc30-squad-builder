@@ -1,3 +1,4 @@
+import { recoverDraft } from '../utils/recoverDraft'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { Formation, Player, Position, SquadState, SubPosition } from '../types/player'
 import {
@@ -73,12 +74,12 @@ function readDraft() {
   try {
     const stored = localStorage.getItem(STORAGE_KEY)
     if (stored) {
-      return { state: normalizeState(JSON.parse(stored) as SquadState), failed: false }
+      return { ...recoverDraft(JSON.parse(stored)), failed: false }
     }
   } catch {
-    return { state: emptySquad(), failed: true }
+    return { state: emptySquad(), repaired: false, failed: true }
   }
-  return { state: emptySquad(), failed: false }
+  return { state: emptySquad(), repaired: false, failed: false }
 }
 
 export function readSavedSquad(): SquadState {
@@ -337,6 +338,7 @@ export function useSquad(options?: UseSquadOptions) {
     state,
     isPreview,
     storageFailed,
+    repairedDraft: draft?.repaired && state === draft.state,
     selectedPlayers,
     starterPlayers,
     benchPlayers,

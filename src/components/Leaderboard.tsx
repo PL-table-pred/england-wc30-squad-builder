@@ -127,6 +127,7 @@ export function Leaderboard({ refreshKey = 0 }: LeaderboardProps) {
                     <p className="truncate text-sm font-semibold text-england-navy">
                       {row.bot_name ?? squadSummary(row.squad_param)}
                     </p>
+                    {row.is_bot && <p className="text-xs font-semibold text-slate-600">Generated squad</p>}
                     {row.bot_name && (
                       <p className="truncate text-xs text-slate-500">{squadSummary(row.squad_param)}</p>
                     )}

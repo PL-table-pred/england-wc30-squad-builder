@@ -27,7 +27,11 @@ Run `npm test` to replay the schema in isolated PostgreSQL with stubbed Supabase
 
 ### Leaderboard ranking
 
-Apply `20261213010000_rank_predictions.sql` after the identity upgrade and before releasing the updated client. It backfills the XI, bench and captain identities for valid predictions. The leaderboard requests 15 results from `get_leaderboard` and receives the matching reference squad in the same response. The database scores all eligible rows against the current reference and caps results at 100. The statistics page and administrative exports still use paginated reads.
+Apply `20261213010000_rank_predictions.sql` after the identity upgrade and before releasing the updated client. It backfills the XI, bench and captain identities for valid predictions. The leaderboard requests 15 results from `get_leaderboard` and receives the matching reference squad in the same response. The database scores all eligible rows against the current reference and caps results at 100. Administrative submission lists still use paginated reads.
+
+### Community statistics
+
+Apply `20261213020000_community_picks.sql` after the ranking migration and before releasing the updated statistics page. It backfills formation and custom player labels on validated rows. The `get_pick_stats` function counts human and generated submissions separately and returns the players needed by the displayed rankings (at most 85 distinct players). The public filter includes generated squads by default. Turning it off excludes them from both the counts and the percentages.
 
 If a future catalogue change remaps player identities, refresh the prediction keys and scoring data together in that migration. Scoring weights must match `src/utils/squadScore.ts`.
 
@@ -67,6 +71,7 @@ Key/value config (`admin_secret`, `submissions_locked`).
 
 | Function | Who can call | Purpose |
 |----------|--------------|---------|
+| `get_pick_stats` | anon, authenticated | Pick counts and formation totals with optional generated squads |
 | `get_leaderboard` | anon, authenticated | Ranked predictions and reference squad |
 | `submit_squad_prediction` | anon, authenticated | Post to leaderboard |
 | `increment_squad_views` | anon, authenticated | Track share views |
