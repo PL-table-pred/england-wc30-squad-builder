@@ -29,3 +29,11 @@ jobs:
           npm run preview -- --port 5187 --strictPort &
           curl --retry 20 --retry-delay 1 --retry-connrefused -fsS http://localhost:5187/ > /dev/null
           python tests/mobile.py
+      - name: Test admin logout and blocked storage with a simulated backend
+        env:
+          VITE_SUPABASE_URL: https://test.invalid
+          VITE_SUPABASE_ANON_KEY: test-only
+        run: |
+          npm run dev -- --port 5194 --strictPort &
+          curl --retry 20 --retry-delay 1 --retry-connrefused -fsS http://localhost:5194/ > /dev/null
+          python tests/admin_session.py

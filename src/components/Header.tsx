@@ -82,7 +82,7 @@ export function Header() {
           <div className="flex items-center gap-2">
             {loading ? (
               <span className="text-sm text-slate-400">…</span>
-            ) : user ? (
+            ) : user || isAdmin ? (
               <>
                 {isAdmin && (
                   <Link

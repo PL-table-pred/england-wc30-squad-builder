@@ -5,10 +5,7 @@ import { PGlite } from '@electric-sql/pglite'
 import { createServer } from 'vite'
 
 const sql = file => readFileSync('supabase/migrations/' + file + '.sql', 'utf8')
-const schema = sql('20260530170000_england30_complete_schema')
-const migration = readdirSync('supabase/migrations')
-  .filter(name => name.endsWith('_prediction_catalog.sql') || name.endsWith('_validate_predictions.sql'))
-  .sort().map(name => sql(name.slice(0, -4))).join('\n')
+const migrations = readdirSync('supabase/migrations').filter(name => name.endsWith('.sql')).sort()
 
 test('leaderboard writes enforce the builder rules in PostgreSQL', async t => {
   const db = new PGlite()
@@ -22,26 +19,52 @@ test('leaderboard writes enforce the builder rules in PostgreSQL', async t => {
   const { FORMATION_SLOTS } = await server.ssrLoadModule('/src/utils/squadRules.ts')
   const { encodeSquadToUrl } = await server.ssrLoadModule('/src/utils/shareSquad.ts')
   const catalog = Object.fromEntries(PLAYERS.map(p => [p.id, p.position]))
-  // Load the actual table, policies and submission RPC without Supabase Auth.
+  // Stub only Supabase's platform objects. Replay the entire application schema.
   await db.exec(`
     CREATE ROLE anon;
     CREATE ROLE authenticated;
-    CREATE TABLE public.app_settings(key text, value text);
-    ${schema.match(/CREATE TABLE public\.squad_predictions [\s\S]*?8192\);/)[0]}
-    GRANT INSERT, UPDATE ON public.squad_predictions TO anon, authenticated;
-    ${schema.match(/CREATE OR REPLACE FUNCTION public\.submit_squad_prediction[\s\S]*?END;\s*\$\$;/)[0]}
-    ${migration}
-    SET ROLE anon;
+    CREATE SCHEMA auth;
+    CREATE TABLE auth.users(id uuid PRIMARY KEY, email text, raw_user_meta_data jsonb);
+    CREATE FUNCTION auth.uid() RETURNS uuid LANGUAGE sql AS 'SELECT NULL::uuid';
+    ALTER DEFAULT PRIVILEGES IN SCHEMA public GRANT SELECT, INSERT, UPDATE ON TABLES TO anon, authenticated;
   `)
+  const ids = pos => PLAYERS.filter(p => (p.position === 'GK') === pos).map(p => p.id)
+  const s = [...ids(true).slice(0, 3), ...ids(false).slice(0, 23)]
+  const submit = async param => (await db.query('SELECT public.submit_squad_prediction($1) AS id', [param])).rows[0].id
+  const encode = obj => Buffer.from(JSON.stringify(obj)).toString('base64')
+  const f = '4-3-3'
+  const xiBefore = Object.fromEntries(FORMATION_SLOTS[f].map(({ id }, i) => [id, i ? s[i+2] : s[0]]))
+  const original = { f, xi: xiBefore, s, c: s[0] }
+  const reordered = encode({ ...original, s: [...s].reverse() })
+  let retained
+  for (const file of migrations) {
+    if (file.endsWith('_validate_predictions.sql')) {
+      retained = await submit(encode(original))
+      await db.query('INSERT INTO squad_predictions(squad_param,is_bot,view_count) VALUES ($1,true,3), ($2,false,0)',
+        [reordered, 'invalid'])
+    }
+    await db.exec(sql(file.slice(0, -4)))
+  }
+  assert.equal((await db.query('SELECT retained_id FROM prediction_duplicate_archive')).rows[0].retained_id, retained)
+  assert.equal((await db.query('SELECT count(*)::int AS n FROM squad_predictions WHERE prediction_key IS NULL')).rows[0].n, 1)
+  await db.exec("UPDATE app_settings SET value='test-secret' WHERE key='admin_secret'; SET ROLE anon")
+  assert.equal(await submit(reordered), retained)
+  await db.query('SELECT increment_squad_views($1)', [reordered])
+  assert.equal((await db.query('SELECT view_count FROM squad_predictions WHERE id=$1', [retained])).rows[0].view_count, 4)
+  assert.notEqual(await submit(encode({ ...original, c: s[1] })), retained)
+  const swapped = { ...xiBefore, cb1: xiBefore.cb2, cb2: xiBefore.cb1 }
+  assert.notEqual(await submit(encode({ ...original, xi: swapped })), retained)
+  const seed = bots => db.query("SELECT seed_qa_bot_squads('test-secret', $1::jsonb) AS result", [JSON.stringify(bots)])
+  const seeded = await seed([{ squad_param: reordered, bot_name: 'Duplicate' },
+    { squad_param: encode({ ...original, c: s[2] }), bot_name: 'New' }])
+  assert.equal(seeded.rows[0].result.created, 1)
+  assert.match(seeded.rows[0].result.errors[0], /duplicate/)
+  await assert.rejects(db.query('SELECT * FROM prediction_duplicate_archive'), /permission denied/)
   const rules = (await db.query('SELECT public.prediction_catalog() AS rules')).rows[0].rules
   assert.deepEqual(rules.positions, catalog)
   const shapes = rules.slots
   assert.deepEqual(shapes, Object.fromEntries(Object.entries(FORMATION_SLOTS).map(([f, slots]) =>
     [f, slots.map(slot => slot.id)])))
-  const ids = pos => PLAYERS.filter(p => (p.position === 'GK') === pos).map(p => p.id)
-  const s = [...ids(true).slice(0, 3), ...ids(false).slice(0, 23)]
-  const submit = async param => (await db.query('SELECT public.submit_squad_prediction($1) AS id', [param])).rows[0].id
-  const encode = obj => Buffer.from(JSON.stringify(obj)).toString('base64')
   let base
   for (const [f, slots] of Object.entries(shapes)) {
     const xi = Object.fromEntries(slots.map((slot, i) => [slot, i ? s[i+2] : s[0]]))
@@ -51,7 +74,19 @@ test('leaderboard writes enforce the builder rules in PostgreSQL', async t => {
   }
   const cp = [{ i: 'custom:test', n: 'José Test', p: 'GK', sp: 'GK' }]
   const custom = { ...base, cp, s: s.with(1, cp[0].i) }
-  assert.ok(await submit(encode(custom)))
+  const customId = await submit(encode(custom))
+  const replacement = { ...cp[0], i: 'custom:another', n: 'JOSE TEST' }
+  assert.equal(await submit(encode({ ...custom, s: s.with(1, replacement.i), cp: [replacement] })), customId)
+  const { createCustomPlayer } = await server.ssrLoadModule('/src/lib/customPlayers.ts')
+  const large = s.map((_, i) => createCustomPlayer('Example Footballer ' + i,
+    i < 3 ? 'GK' : 'MID', i < 3 ? 'GK' : 'CM'))
+  const longParam = encodeSquadToUrl({
+    formation: base.f, selectedIds: large.map(p => p.id), captainId: large[0].id,
+    startingXI: Object.fromEntries(Object.entries(base.xi).map(([slot, id]) => [slot, large[s.indexOf(id)].id])),
+    customPlayers: Object.fromEntries(large.map(p => [p.id, p])),
+  })
+  assert.ok(longParam.length > 5000 && longParam.length <= 8192)
+  assert.equal(await submit(longParam), await submit(longParam))
   const alias = PLAYERS.find(player => player.id === s[0]).name.toUpperCase()
   await assert.rejects(submit(encode({ ...custom, cp: [{ ...cp[0], n: alias }] })), /duplicate/)
   const pair = { ...base, s: s.with(1, cp[0].i).with(2, 'custom:two'),
@@ -75,7 +110,7 @@ test('leaderboard writes enforce the builder rules in PostgreSQL', async t => {
   ]) await assert.rejects(submit(encode({ ...base, ...patch })), error)
   await assert.rejects(submit('!'), /encoding/)
   await assert.rejects(db.query('INSERT INTO public.squad_predictions(squad_param) VALUES ($1)', [encode(base)]), /permission denied/)
-  await db.exec("RESET ROLE; INSERT INTO app_settings VALUES ('submissions_locked','true'); SET ROLE authenticated;")
+  await db.exec("RESET ROLE; INSERT INTO app_settings VALUES ('submissions_locked','true') ON CONFLICT (key) DO UPDATE SET value = 'true'; SET ROLE authenticated;")
   await assert.rejects(submit(encode(base)), /closed/)
   await db.exec('RESET ROLE; UPDATE squad_predictions SET view_count = view_count + 1')
   await assert.rejects(db.query('UPDATE squad_predictions SET squad_param = $1', [encode({ ...base, xi: {} })]), /11 positions/)

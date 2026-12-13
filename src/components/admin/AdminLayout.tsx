@@ -1,7 +1,9 @@
 import { Link, Outlet, useLocation } from 'react-router-dom'
+import { useAuth } from '../../contexts/AuthContext'
 import { AdminRoute } from './AdminRoute'
 
 function AdminLayoutInner() {
+  const { signOut } = useAuth()
   const location = useLocation()
   const isDashboard = location.pathname === '/admin'
   const isWidePage =
@@ -23,6 +25,9 @@ function AdminLayoutInner() {
           >
             Squad builder
           </Link>
+          <button type="button" className="text-sm font-semibold text-england-red" onClick={() => void signOut()}>
+            Log out
+          </button>
         </div>
       </header>
 

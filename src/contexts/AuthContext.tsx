@@ -1,6 +1,6 @@
-import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react'
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import type { Session, User } from '@supabase/supabase-js'
-import { hasAdminSecretSession } from '../lib/adminAccess'
+import { clearAdminSecretSession, hasAdminSecretSession } from '../lib/adminAccess'
 import { getAuthCallbackUrl } from '../lib/appUrl'
 import { getSupabase, isSupabaseConfigured } from '../lib/supabase'
 import type { AudienceType, UserRole } from '../types/profile'
@@ -72,18 +72,28 @@ async function fetchProfile(userId: string): Promise<Profile | null> {
 export function AuthProvider({ children }: { children: ReactNode }) {
   const configured = isSupabaseConfigured()
   const [session, setSession] = useState<Session | null>(null)
-  const [profile, setProfile] = useState<Profile | null>(null)
+  const [loadedProfile, setProfile] = useState<Profile | null>(null)
+  const profile = loadedProfile && loadedProfile.id === session?.user.id ? loadedProfile : null
+  const profileRequest = useRef(0)
   const [adminSecretUnlocked, setAdminSecretUnlocked] = useState(() => hasAdminSecretSession())
   const [loading, setLoading] = useState(configured)
 
+  const clearAccess = useCallback(() => {
+    profileRequest.current++
+    clearAdminSecretSession()
+    setAdminSecretUnlocked(false)
+    setProfile(null)
+  }, [])
+
   const refreshProfile = useCallback(async () => {
+    const request = ++profileRequest.current
     const supabase = getSupabase()
     if (!supabase || !session?.user) {
       setProfile(null)
       return
     }
     const row = await fetchProfile(session.user.id)
-    setProfile(row)
+    if (request === profileRequest.current) setProfile(row)
   }, [session?.user])
 
   useEffect(() => {
@@ -93,26 +103,20 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       return
     }
 
-    let mounted = true
-
-    supabase.auth.getSession().then(({ data: { session: currentSession } }) => {
-      if (!mounted) return
-      setSession(currentSession)
-      setLoading(false)
-    })
-
+    // Supabase supplies INITIAL_SESSION too. A separate getSession request
+    // could restore a stale session after a sign-out event.
     const {
       data: { subscription },
-    } = supabase.auth.onAuthStateChange((_event, nextSession) => {
+    } = supabase.auth.onAuthStateChange((event, nextSession) => {
+      if (event === 'SIGNED_OUT') clearAccess()
       setSession(nextSession)
       setLoading(false)
     })
 
     return () => {
-      mounted = false
       subscription.unsubscribe()
     }
-  }, [])
+  }, [clearAccess])
 
   useEffect(() => {
     if (!session?.user) {
@@ -299,11 +303,16 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   )
 
   const signOut = useCallback(async () => {
+    clearAccess()
     const supabase = getSupabase()
     if (!supabase) return
-    await supabase.auth.signOut()
-    setProfile(null)
-  }, [])
+    try {
+      const { error } = await supabase.auth.signOut()
+      if (error) throw error
+    } catch {
+      window.alert('Account sign-out failed. Please retry before leaving this device.')
+    }
+  }, [clearAccess])
 
   const value = useMemo(
     () => ({

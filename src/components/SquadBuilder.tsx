@@ -58,7 +58,7 @@ export function SquadBuilder({ squad }: SquadBuilderProps) {
       {needsAdminUnlock && (
         <div className="mb-6">
           <Suspense fallback={<p>Loading admin tools…</p>}>
-            <AdminSecretGate onUnlocked={() => undefined} />
+            <AdminSecretGate />
           </Suspense>
         </div>
       )}

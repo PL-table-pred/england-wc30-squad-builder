@@ -1,24 +1,13 @@
-import { useEffect, useState } from 'react'
+import { useEffect } from 'react'
 import { Link } from 'react-router-dom'
 import { useAuth } from '../../contexts/AuthContext'
-import { hasAdminSecretSession } from '../../lib/adminAccess'
 import { AdminSecretGate } from './AdminSecretGate'
 
 export function AdminRoute({ children }: { children: React.ReactNode }) {
   const { isProfileAdmin, adminSecretUnlocked, loading, configured } = useAuth()
-  const [unlocked, setUnlocked] = useState(
-    () => isProfileAdmin || adminSecretUnlocked || hasAdminSecretSession(),
-  )
-
   useEffect(() => {
     window.scrollTo(0, 0)
   }, [])
-
-  useEffect(() => {
-    if (isProfileAdmin || adminSecretUnlocked) {
-      setUnlocked(true)
-    }
-  }, [isProfileAdmin, adminSecretUnlocked])
 
   if (!configured) {
     return (
@@ -40,10 +29,10 @@ export function AdminRoute({ children }: { children: React.ReactNode }) {
     return <>{children}</>
   }
 
-  if (!unlocked) {
+  if (!adminSecretUnlocked) {
     return (
       <div className="min-h-screen bg-slate-50 px-4 py-16">
-        <AdminSecretGate onUnlocked={() => setUnlocked(true)} />
+        <AdminSecretGate />
       </div>
     )
   }

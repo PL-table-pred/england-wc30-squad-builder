@@ -1,18 +1,17 @@
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { getSupabase } from '../../lib/supabase'
 import { saveAdminSecretSession } from '../../lib/adminAccess'
 import { useAuth } from '../../contexts/AuthContext'
 
-interface AdminSecretGateProps {
-  onUnlocked: () => void
-}
-
-export function AdminSecretGate({ onUnlocked }: AdminSecretGateProps) {
+export function AdminSecretGate() {
   const { unlockAdminSecret } = useAuth()
   const [secret, setSecret] = useState('')
   const [error, setError] = useState<string | null>(null)
   const [checking, setChecking] = useState(false)
+
+  const pending = useRef<AbortController | null>(null)
+  useEffect(() => () => pending.current?.abort(), [])
 
   async function handleUnlock(e: React.FormEvent) {
     e.preventDefault()
@@ -31,10 +30,13 @@ export function AdminSecretGate({ onUnlocked }: AdminSecretGateProps) {
     setChecking(true)
     setError(null)
 
+    pending.current?.abort()
+    const controller = new AbortController()
+    pending.current = controller
     const { data, error: rpcError } = await supabase.rpc('check_admin_secret', {
       p_admin_secret: trimmed,
-    })
-
+    }).abortSignal(controller.signal)
+    if (controller.signal.aborted) return
     setChecking(false)
 
     if (rpcError) {
@@ -49,7 +51,6 @@ export function AdminSecretGate({ onUnlocked }: AdminSecretGateProps) {
 
     saveAdminSecretSession(trimmed)
     unlockAdminSecret()
-    onUnlocked()
   }
 
   return (

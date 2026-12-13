@@ -7,26 +7,45 @@ export function isAdminMode(): boolean {
   return params.get('admin') === '1' || hasAdminSecretSession()
 }
 
+// Keep the current tab usable even when browser storage is blocked.
+let activeSecret: string | undefined
+
 export function hasAdminSecretSession(): boolean {
-  if (typeof window === 'undefined') return false
-  return sessionStorage.getItem(ADMIN_UNLOCK_KEY) === '1'
+  return Boolean(getStoredAdminSecret())
 }
 
 export function getStoredAdminSecret(): string {
   if (typeof window === 'undefined') return ''
-  return sessionStorage.getItem(ADMIN_SECRET_KEY) ?? ''
+  if (activeSecret !== undefined) return activeSecret
+  try {
+    return sessionStorage.getItem(ADMIN_UNLOCK_KEY) === '1'
+      ? sessionStorage.getItem(ADMIN_SECRET_KEY) ?? ''
+      : ''
+  } catch {
+    return ''
+  }
 }
 
 export function saveAdminSecretSession(secret: string): void {
   if (typeof window === 'undefined') return
-  sessionStorage.setItem(ADMIN_SECRET_KEY, secret)
-  sessionStorage.setItem(ADMIN_UNLOCK_KEY, '1')
+  activeSecret = secret
+  try {
+    sessionStorage.setItem(ADMIN_SECRET_KEY, secret)
+    sessionStorage.setItem(ADMIN_UNLOCK_KEY, '1')
+  } catch {
+    // Unlock lasts until reload or logout.
+  }
 }
 
 export function clearAdminSecretSession(): void {
-  if (typeof window === 'undefined') return
-  sessionStorage.removeItem(ADMIN_SECRET_KEY)
-  sessionStorage.removeItem(ADMIN_UNLOCK_KEY)
+  activeSecret = ''
+  for (const key of [ADMIN_SECRET_KEY, ADMIN_UNLOCK_KEY]) {
+    try {
+      sessionStorage.removeItem(key)
+    } catch {
+      // The in-memory override still prevents reuse in this page.
+    }
+  }
 }
 
 /** Admin UI + RPCs: logged-in admin role OR valid secret session (?admin=1 flow). */

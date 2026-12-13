@@ -13,13 +13,19 @@ This is the **dedicated** database for the squad builder. It is separate from th
 
 ## Apply schema
 
-For a fresh project, run the single bootstrap migration:
+For a fresh dedicated Supabase project, apply **all** SQL files in `migrations/` in timestamp order. The first file is `20260530170000_england30_complete_schema.sql`. The older scripts in `legacy/` belong to a different shared project and are kept for reference only.
 
-`migrations/20260530170000_england30_complete_schema.sql`
+For an existing project, check its applied migration history and run only pending migrations. If the project lists the older shared-project versions, reconcile the baseline first. Never replay the bootstrap over existing tables.
 
-Older incremental migrations (`20260530120000` … `20260530160000`) were applied during development on the shared project; the bootstrap file is the canonical full schema for **TimeCapsule England'30**.
+### Prediction identity upgrade
 
-## Tables (4)
+Back up the database before applying `20261213000000_prediction_identity.sql`. Apply the prediction catalogue and validation migrations first. The upgrade scans existing submissions under a table lock, so schedule it outside peak traffic.
+
+The upgrade retains the earliest human entry for each equivalent prediction, or the earliest bot when there are only bots. It combines view counts and saves each displaced row in `prediction_duplicate_archive` with its retained ID. The archive is inaccessible to public clients. Invalid legacy drafts remain unkeyed. Share links keep their original format.
+
+Run `npm test` to replay the schema in isolated PostgreSQL with stubbed Supabase Auth objects and verify migration behavior.
+
+## Core tables
 
 ### `profiles`
 User accounts (extends `auth.users`).
@@ -39,7 +45,8 @@ Community leaderboard entries.
 
 | Column | Purpose |
 |--------|---------|
-| `squad_param` | Base64-encoded squad JSON (unique) |
+| `squad_param` | Base64-encoded squad JSON |
+| `prediction_key` | Unique SHA-256 digest of formation, sorted roster, slot assignments and captain. Custom players match by normalized name or catalogue identity. |
 | `view_count` | Share link views |
 | `is_bot` | QA bot row |
 | `bot_name` | Display name for bots |
