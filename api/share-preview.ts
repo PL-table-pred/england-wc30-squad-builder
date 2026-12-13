@@ -39,7 +39,7 @@ export default async function handler(request: Request) {
   <meta name="twitter:title" content="${escapeHtml(title)}" />
   <meta name="twitter:description" content="${escapeHtml(description)}" />
   <meta name="twitter:image" content="${escapeHtml(ogImage)}" />
-  <link rel="canonical" href=${escapeHtml(pageUrl)}" />
+  <link rel="canonical" href="${escapeHtml(pageUrl)}" />
 </head>
 <body>
   <p><a href="${escapeHtml(pageUrl)}">${escapeHtml(title)}</a></p>

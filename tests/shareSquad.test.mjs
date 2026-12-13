@@ -23,6 +23,22 @@ const { default: preview } = await load('/api/share-preview.ts')
 const { default: image } = await load('/api/og.ts')
 const request = query => new Request('https://lionxi.co/api/share-preview?' + query)
 
+test('canonical links use quoted absolute URLs for home, squad and page previews', async () => {
+  const squad = encodeURIComponent(encode(base))
+  for (const [query, expected] of [
+    ['', 'https://lionxi.co/'],
+    ['s=broken', 'https://lionxi.co/'],
+    ['s=' + squad, 'https://lionxi.co/?s=' + squad],
+    ['page=stats', 'https://lionxi.co/stats'],
+    ['page=blog&slug=test-post', 'https://lionxi.co/blog/test-post'],
+  ]) {
+    const html = await (await preview(request(query))).text()
+    const canonical = [...html.matchAll(/<link rel="canonical" href="([^"]*)"\s*\/>/g)]
+    assert.equal(canonical.length, 1, 'Expected one quoted canonical link for ' + query)
+    assert.equal(canonical[0][1], expected)
+  }
+})
+
 test('partial drafts and Unicode custom picks work in both previews', () => {
   const state = decode(encode(base))
   assert.equal(state.startingXI.gk, gk)
