@@ -5,7 +5,9 @@ import { PGlite } from '@electric-sql/pglite'
 import { createServer } from 'vite'
 
 const sql = file => readFileSync('supabase/migrations/' + file + '.sql', 'utf8')
-const migrations = readdirSync('supabase/migrations').filter(name => name.endsWith('.sql')).sort()
+// Historical ranking/validation coverage; account posting and quotas are tested
+// separately against the complete migration chain in launchAccounts.test.mjs.
+const migrations = readdirSync('supabase/migrations').filter(name => name.endsWith('.sql') && !name.includes('_launch_accounts') && !name.includes('_launch_metrics')).sort()
 
 test('leaderboard writes enforce the builder rules in PostgreSQL', async t => {
   const db = new PGlite()
@@ -15,10 +17,10 @@ test('leaderboard writes enforce the builder rules in PostgreSQL', async t => {
     server: { middlewareMode: true, hmr: false, watch: null },
   })
   t.after(() => server.close())
-  const { PLAYERS } = await server.ssrLoadModule('/src/data/players.ts')
+  const { ENGLAND_PLAYERS: PLAYERS, PLAYERS: CATALOG } = await server.ssrLoadModule('/src/data/players.ts')
   const { FORMATION_SLOTS } = await server.ssrLoadModule('/src/utils/squadRules.ts')
   const { encodeSquadToUrl } = await server.ssrLoadModule('/src/utils/shareSquad.ts')
-  const catalog = Object.fromEntries(PLAYERS.map(p => [p.id, p.position]))
+  const catalog = Object.fromEntries(CATALOG.map(p => [p.id, p.position]))
   // Stub only Supabase's platform objects. Replay the entire application schema.
   await db.exec(`
     CREATE ROLE anon;

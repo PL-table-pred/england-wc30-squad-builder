@@ -116,7 +116,7 @@ export function useSquad(options?: UseSquadOptions) {
   const pushState = useCallback((updater: SquadState | ((prev: SquadState) => SquadState)) => {
     setUndo(({ past, present: current, future: _future }) => {
       const next = typeof updater === 'function' ? updater(current) : updater
-      if (next === current) return { past, present: current, future: [] }
+      if (next === current) return { past, present: current, future: _future }
       return {
         past: [...past, current].slice(-MAX_HISTORY),
         present: next,
@@ -266,6 +266,7 @@ export function useSquad(options?: UseSquadOptions) {
   const assignToSlot = useCallback(
     (slotId: string, playerId: string | null) => {
       pushState((prev) => {
+        if (prev.startingXI[slotId] === playerId) return prev
         if (!Object.hasOwn(prev.startingXI, slotId)) return prev
         if (playerId) {
           const player = resolveSquadPlayer(playerId, prev.customPlayers)

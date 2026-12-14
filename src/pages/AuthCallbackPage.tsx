@@ -15,6 +15,9 @@ export function AuthCallbackPage() {
 
     let cancelled = false
     let finished = false
+    const params = new URLSearchParams(window.location.search)
+    const hashParams = new URLSearchParams(window.location.hash.replace(/^#/, ''))
+    const isRecovery = params.get('type') === 'recovery' || hashParams.get('type') === 'recovery'
 
     const finish = (path: string) => {
       if (cancelled || finished) return
@@ -30,39 +33,13 @@ export function AuthCallbackPage() {
         return
       }
       if (session && (event === 'SIGNED_IN' || event === 'INITIAL_SESSION')) {
-        finish('/')
+        finish(isRecovery ? '/reset-password' : '/')
       }
     })
 
     void (async () => {
-      const params = new URLSearchParams(window.location.search)
-      const hashParams = new URLSearchParams(window.location.hash.replace(/^#/, ''))
-      const code = params.get('code')
-      const isRecovery =
-        params.get('type') === 'recovery' || hashParams.get('type') === 'recovery'
-
-      if (code) {
-        const { error: exchangeError } = await supabase.auth.exchangeCodeForSession(code)
-        if (exchangeError) {
-          if (!cancelled) {
-            setError(exchangeError.message)
-          }
-          return
-        }
-        // Prefer recovery redirect when the link type is known; otherwise auth events decide.
-        if (isRecovery) {
-          finish('/reset-password')
-          return
-        }
-        // Give PASSWORD_RECOVERY a moment to fire before falling back to home.
-        window.setTimeout(() => {
-          if (!finished) {
-            finish('/')
-          }
-        }, 500)
-        return
-      }
-
+      // detectSessionInUrl exchanges PKCE codes during client initialization.
+      // getSession waits for it; exchanging the same code again races the client.
       const {
         data: { session },
         error: sessionError,

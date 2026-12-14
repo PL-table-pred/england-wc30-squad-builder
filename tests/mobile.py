@@ -61,8 +61,26 @@ def exercise(browser, width):
         dialog.wait_for(state="hidden")
     page.wait_for_function("JSON.parse(localStorage.getItem('england-wc30-squad')).startingXI.gk === null")
     assert not dialog.is_visible() and len(state()["selectedIds"]) == 2
+    page.evaluate("""() => {
+      window.undoEvents = [];
+      for (const kind of ['pointerdown', 'pointerup', 'click']) {
+        document.addEventListener(kind, event => window.undoEvents.push({kind,
+          target: event.target.closest('button')?.textContent?.trim(), x:event.clientX, y:event.clientY}), {once:true});
+      }
+    }""")
     button("Undo").evaluate("el=>el.scrollIntoView({block:'center',behavior:'instant'})")
     page.wait_for_timeout(800)
+    button("Undo").tap()
+    try:
+        page.wait_for_function("JSON.parse(localStorage.getItem('england-wc30-squad'))?.startingXI.gk === 'gk-pickford'")
+    except Exception:
+        print("Undo failure:", {"width": width, "state": state(), "events": page.evaluate("window.undoEvents"),
+                                "button": button("Undo").bounding_box(), "scroll": page.evaluate("window.scrollY")})
+        raise
+    # A generated compatibility click must not apply a second history action.
+    assert len(state()["selectedIds"]) == 2
+    button("Redo").tap()
+    page.wait_for_function("JSON.parse(localStorage.getItem('england-wc30-squad'))?.startingXI.gk === null")
     button("Undo").tap()
     page.wait_for_function("JSON.parse(localStorage.getItem('england-wc30-squad'))?.startingXI.gk === 'gk-pickford'")
     assert not any("Admin" in s for s in scripts)

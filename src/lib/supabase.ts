@@ -30,6 +30,7 @@ export interface SquadPredictionRow {
   created_at: string
   is_bot?: boolean
   bot_name?: string | null
+  submitter_name?: string | null
 }
 
 export interface QaBotRow extends SquadPredictionRow {

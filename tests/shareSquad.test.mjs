@@ -20,7 +20,7 @@ const base = { f: '4-3-3', s: [gk, custom.i], xi: { gk }, c: custom.i, cp: [cust
 const encode = obj => Buffer.from(JSON.stringify(obj)).toString('base64')
 
 const { default: preview } = await load('/api/share-preview.ts')
-const { default: image } = await load('/api/og.ts')
+const { GET: image } = await load('/api/og.ts')
 const request = query => new Request('https://lionxi.co/api/share-preview?' + query)
 
 test('canonical links use quoted absolute URLs for home, squad and page previews', async () => {

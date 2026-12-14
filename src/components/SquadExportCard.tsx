@@ -103,9 +103,8 @@ export function SquadExportCard({ squad }: SquadExportCardProps) {
       )}
 
       <p className="mt-8 text-center text-sm text-slate-400">
-        england-wc30-squad-builder · FIFA World Cup 2030 prediction
+        LionXI · lionxi.co · England 2030 squad prediction
       </p>
     </div>
   )
 }
-

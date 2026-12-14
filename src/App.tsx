@@ -8,6 +8,7 @@ import { HomePage } from './pages/HomePage'
 const AdminLayout = lazy(() => import('./components/admin/AdminLayout').then(m => ({ default: m.AdminLayout })))
 const AuthCallbackPage = lazy(() => import('./pages/AuthCallbackPage').then(m => ({ default: m.AuthCallbackPage })))
 const LoginPage = lazy(() => import('./pages/LoginPage').then(m => ({ default: m.LoginPage })))
+const MySquadsPage = lazy(() => import('./pages/MySquadsPage').then(m => ({ default: m.MySquadsPage })))
 const RegisterPage = lazy(() => import('./pages/RegisterPage').then(m => ({ default: m.RegisterPage })))
 const ResetPasswordPage = lazy(() => import('./pages/ResetPasswordPage').then(m => ({ default: m.ResetPasswordPage })))
 const AdminBotsPage = lazy(() => import('./pages/admin/AdminBotsPage').then(m => ({ default: m.AdminBotsPage })))
@@ -47,6 +48,7 @@ function AppRoutes() {
         <Route path="/" element={<HomePage key={location.search} shareParam={shareParam} />} />
         <Route path="/auth/callback" element={<AuthCallbackPage />} />
         <Route path="/login" element={<LoginPage />} />
+        <Route path="/my-squads" element={<MySquadsPage />} />
         <Route path="/register" element={<RegisterPage />} />
         <Route path="/reset-password" element={<ResetPasswordPage />} />
         <Route path="/stats" element={<MostPickedPage />} />

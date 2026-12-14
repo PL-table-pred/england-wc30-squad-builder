@@ -1,5 +1,5 @@
-import { PLAYERS_BY_ID } from '../src/data/players'
-import { decodeSquadFromUrl } from '../src/utils/shareSquad'
+import { PLAYERS_BY_ID } from '../src/data/players.js'
+import { decodeSquadFromUrl } from '../src/utils/shareSquad.js'
 
 export interface SquadShareMeta {
   formation: string

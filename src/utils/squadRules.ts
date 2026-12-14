@@ -1,6 +1,7 @@
-import { findCatalogPlayerByName, playerIdentity, customNameFits } from '../lib/customPlayers'
+import { findCatalogPlayerByName, playerIdentity, customNameFits } from '../lib/customPlayers.js'
+import { INELIGIBLE_PLAYER_IDS } from '../data/players.js'
 import type { Formation, PitchSlot, Player, Position } from '../types/player'
-import { MAX_GOALKEEPERS, MAX_SQUAD_SIZE, MIN_GOALKEEPERS } from '../types/player'
+import { MAX_GOALKEEPERS, MAX_SQUAD_SIZE, MIN_GOALKEEPERS } from '../types/player.js'
 
 /** Sorted by number of defenders (first digit), then by shape. */
 export const FORMATIONS: Formation[] = [
@@ -241,6 +242,9 @@ export function canAddPlayer(
   player: Player,
   selectedPlayers: Player[],
 ): { allowed: boolean; reason?: string } {
+  if (INELIGIBLE_PLAYER_IDS.some(id => id === playerIdentity(player))) {
+    return { allowed: false, reason: 'This player represents another national team' }
+  }
   if (player.isCustom && !customNameFits(player.name)) {
     return { allowed: false, reason: 'Shorten this name so your squad fits in a share link.' }
   }
@@ -281,6 +285,9 @@ export function validateSquad(
   const selectedIds = selectedPlayers.map((p) => p.id)
   const counts = countByPosition(selectedPlayers)
   const messages: string[] = []
+  const eligible = selectedPlayers.every(player =>
+    !INELIGIBLE_PLAYER_IDS.some(id => id === playerIdentity(player)))
+  if (!eligible) messages.push('Remove players who represent another national team')
 
   if (counts.GK < MIN_GOALKEEPERS) {
     messages.push(`Need ${MIN_GOALKEEPERS - counts.GK} more goalkeeper(s)`)
@@ -313,7 +320,7 @@ export function validateSquad(
     isComplete:
       selectedPlayers.length === MAX_SQUAD_SIZE &&
       counts.GK === MIN_GOALKEEPERS &&
-      unique && validRoles && starters.size === 11 &&
+      eligible && unique && validRoles && starters.size === 11 &&
       captainId !== null &&
       selectedIds.includes(captainId),
     totalCount: selectedPlayers.length,

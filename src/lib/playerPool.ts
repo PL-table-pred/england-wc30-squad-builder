@@ -1,4 +1,4 @@
-import { PLAYERS } from '../data/players'
+import { ENGLAND_PLAYERS as PLAYERS } from '../data/players'
 import type { Player, PoolTier } from '../types/player'
 import type { SiteSettings } from './admin'
 

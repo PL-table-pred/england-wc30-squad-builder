@@ -1,4 +1,4 @@
-import { PLAYERS, PLAYERS_BY_ID } from '../data/players'
+import { PLAYERS, PLAYERS_BY_ID } from '../data/players.js'
 import type { Player, Position, SquadState, SubPosition } from '../types/player'
 
 export const CUSTOM_PLAYER_PREFIX = 'custom:'

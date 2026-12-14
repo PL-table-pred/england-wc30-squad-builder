@@ -187,13 +187,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         /invalid login credentials/i.test(error.message)
 
       if (isInvalidCredentials) {
-        const { data: exists } = await supabase.rpc('account_exists_for_email', {
-          p_email: trimmedEmail,
-        })
-        if (exists) {
-          return { error: 'Wrong password. Try again, or use Forgot password.' }
-        }
-        return { error: 'No account found with that email. Create one to get started.' }
+        return { error: 'Email or password is incorrect. Try again, or use Forgot password.' }
       }
 
       return { error: error.message }
@@ -242,7 +236,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       if (error) {
         if (/already registered|already been registered|already exists/i.test(error.message)) {
           return {
-            error: 'You already have an account with this email. Log in instead.',
+            error: 'Unable to create an account. Try logging in or resetting your password.',
           }
         }
         return { error: error.message }
@@ -252,7 +246,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       // Supabase does not send another confirmation email in that case.
       if (data.user && (data.user.identities?.length ?? 0) === 0) {
         return {
-          error: 'You already have an account with this email. Log in instead.',
+          needsEmailConfirmation: true,
         }
       }
 
@@ -275,7 +269,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     }
 
     const { error } = await supabase.auth.resetPasswordForEmail(email.trim(), {
-      redirectTo: getAuthCallbackUrl(),
+      redirectTo: getAuthCallbackUrl() + '?type=recovery',
     })
     if (error) {
       return { error: error.message }

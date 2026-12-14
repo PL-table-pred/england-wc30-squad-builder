@@ -169,6 +169,9 @@ def statistics_checks(browser):
 
     page.route("https://test.invalid/**", respond)
     page.goto("http://localhost:5194/stats")
+    page.get_by_text("2 human · 3 generated excluded").wait_for()
+    page.get_by_text("50%", exact=True).first.wait_for()
+    page.get_by_label("Include generated squads").check()
     page.get_by_text("2 human · 3 generated included").wait_for()
     page.get_by_text("20%", exact=True).first.wait_for()
     page.get_by_label("Include generated squads").uncheck()
@@ -176,6 +179,59 @@ def statistics_checks(browser):
     page.get_by_text("50%", exact=True).first.wait_for()
     page.close()
     print("Human and generated pick rates passed")
+
+
+def account_draft_checks(browser):
+    context = browser.new_context()
+    page = context.new_page()
+    page.set_default_timeout(10000)
+    user = {"id": "test-saved-account", "email": "fan@test.invalid", "user_metadata": {"display_name": "Test Fan"}}
+    saved = None
+
+    def respond(route):
+        nonlocal saved
+        url = route.request.url
+        if "/auth/v1/token" in url:
+            route.fulfill(json={"user": user, "access_token": "local-test", "refresh_token": "local-only",
+                                "token_type": "bearer", "expires_in": 3600})
+        elif "/auth/v1/user" in url:
+            route.fulfill(json=user)
+        elif "/rest/v1/profiles" in url:
+            route.fulfill(json=[{**user, "role": "user", "display_name": "Test Fan"}])
+        elif url.endswith("/save_my_squad"):
+            saved = route.request.post_data_json["p_squad_param"]
+            route.fulfill(json=None)
+        elif url.endswith("/get_my_squads"):
+            route.fulfill(json={"draft": {"squad_param": saved, "updated_at": "2026-12-14T00:00:00Z"} if saved else None,
+                                "predictions": []})
+        else:
+            route.fulfill(json={"disabled_player_ids": [], "submissions_locked": False,
+                                "blog_enabled": True, "stats_page_enabled": True,
+                                "youth_u21_enabled": True, "youth_u18_enabled": True})
+
+    context.route("https://test.invalid/**", respond)
+    page.goto("http://localhost:5194/login")
+    page.get_by_label("Email", exact=True).fill(user["email"])
+    page.get_by_label("Password", exact=True).fill("local-test-only")
+    page.get_by_role("button", name="Log in", exact=True).click()
+    page.get_by_role("link", name="My squads", exact=True).wait_for()
+    page.get_by_role("button", name="GK, Pick a player", exact=True).click()
+    page.get_by_placeholder("Search by name", exact=False).fill("Pickford")
+    page.get_by_role("dialog").get_by_text("Jordan Pickford", exact=True).click()
+    page.get_by_role("button", name="Save to account", exact=True).click()
+    page.get_by_text("Saved to your account.", exact=False).wait_for()
+    assert saved
+    page.get_by_role("link", name="My squads", exact=True).click()
+    page.get_by_role("button", name="Load account draft", exact=True).wait_for()
+    # A second page has no in-memory squad; account load restores through the UI.
+    page.reload()
+    page.on("dialog", lambda dialog: dialog.accept())
+    page.get_by_role("button", name="Load account draft", exact=True).click()
+    page.get_by_role("button", name="GK, Jordan Pickford", exact=True).wait_for()
+    page.goto("http://localhost:5194/auth/callback?type=recovery")
+    page.get_by_role("heading", name="Set new password", exact=True).wait_for()
+    context.close()
+    print("Account draft save, listing, restore and recovery routing passed")
 
 
 with sync_playwright() as pw:
@@ -187,4 +243,5 @@ with sync_playwright() as pw:
     settings_checks(browser)
     profile_checks(browser)
     statistics_checks(browser)
+    account_draft_checks(browser)
     browser.close()
