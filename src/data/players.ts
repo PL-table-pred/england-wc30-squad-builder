@@ -157,6 +157,12 @@ export const PLAYERS_BY_ID = Object.fromEntries(PLAYERS.map((player) => [player.
   Player
 >
 
+// Retain these IDs for historical links, but never offer them as England picks.
+// Sources: UEFA Albania player record (Broja), West Ham international bio (Wan-Bissaka).
+export const INELIGIBLE_PLAYER_IDS = ['fwd-broja', 'def-wan-bissaka'] as const
+export const ENGLAND_PLAYERS = PLAYERS.filter(player =>
+  !INELIGIBLE_PLAYER_IDS.some(id => id === player.id))
+
 export function getPlayer(id: string): Player | undefined {
   return PLAYERS_BY_ID[id]
 }

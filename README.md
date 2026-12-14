@@ -88,7 +88,10 @@ python tests/mobile.py
 
 The tests cover 320px and 390px mobile layouts. Chromium simulates touch dragging. WebKit exercises the tap-based bench action. Both check keyboard focus, undo, custom players, draft recovery, reduced motion and PNG downloads.
 
-The production social image handler uses `@vercel/og` to return a 1200 × 630 PNG. The Node tests render these images locally and check their dimensions and content type. The Vite preview server only serves the browser app.
+The production social image handler uses Satori and Resvg on the Node.js runtime
+to return a 1200 × 630 PNG with a bundled Noto Sans font. The Node tests render
+these images locally and check their dimensions and content type. The Vite
+preview server only serves the browser app.
 
 For the mocked account and site settings checks, run `VITE_SUPABASE_URL=https://test.invalid VITE_SUPABASE_ANON_KEY=test-only npm run dev -- --port 5194 --strictPort` in a POSIX shell and `python tests/admin_session.py` in another terminal. These tests use simulated responses and do not need a Supabase account.
 
@@ -124,6 +127,35 @@ Or connect your repo with build command `npm run build` and publish directory `d
 ## License
 
 MIT — fan project, not affiliated with The FA or FIFA.
+
+## Launch accounts and safeguards
+
+Building and sharing are available without an account. Device drafts auto-save
+locally; **Save to account** explicitly saves one private cloud draft, and
+**My squads** lists that draft plus the signed-in user's public predictions.
+Loading an account draft asks before replacing the device draft. Posting requires
+a signed-in account and allows five distinct squads per rolling 24 hours;
+reposting the same prediction is idempotent. Shared identical predictions have
+one public leaderboard row. This is a per-account quota, not protection against
+someone creating many accounts.
+
+Apply the new prediction catalogue, `launch_accounts`, and `launch_metrics`
+migrations in order before releasing the frontend. The public support setting
+is `contact@lionxi.co`. Historical player IDs remain readable, while Broja and
+Wan-Bissaka are excluded from new England picks, public rankings and stats.
+Source records: [UEFA Albania](https://www.uefa.com/european-qualifiers/teams/players/250113109--armando-broja/statistics/qualifying/)
+and [West Ham international biography](https://www.whufc.com/en/teams/mens-team/aaron-wan-bissaka?tab=bio).
+
+Admin **Launch health** shows seven days of aggregate event/error counts,
+bounded to 10,000 per event/day. No user identifiers, URLs, squad payloads, or
+error text are recorded in these counters. Anonymous counts can be spoofed, so
+use them as approximate health signals rather than unique visitor analytics.
+Vercel runtime logs remain the source for server error details.
+
+After release, verify signup confirmation and password recovery in a real inbox,
+including the destination URL. Never mark email delivery as passing solely from
+the success message in the app. Check a full squad link and PNG on an actual
+iPhone and Android phone in addition to the automated Chromium/WebKit tests.
 
 ## Keeping prediction rules in sync
 

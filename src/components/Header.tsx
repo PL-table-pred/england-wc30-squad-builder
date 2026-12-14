@@ -84,6 +84,7 @@ export function Header() {
               <span className="text-sm text-slate-400">…</span>
             ) : user || isAdmin ? (
               <>
+                {user && <Link to="/my-squads" className="rounded-lg px-3 py-2 text-sm font-semibold text-england-navy hover:bg-slate-100">My squads</Link>}
                 {isAdmin && (
                   <Link
                     to={isProfileAdmin ? '/admin' : '/?admin=1'}

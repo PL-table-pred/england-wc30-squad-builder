@@ -1,6 +1,7 @@
 import { scrollToSection } from '../utils/scroll'
-import { Link } from 'react-router-dom'
-import { useEffect } from 'react'
+import { Link, useLocation } from 'react-router-dom'
+import { useEffect, useRef } from 'react'
+import { recordLaunchEvent } from '../lib/launchMetrics'
 import { useSquad } from '../hooks/useSquad'
 import { trackSquadViewFromUrl } from '../lib/leaderboard'
 import { Header } from '../components/Header'
@@ -9,7 +10,15 @@ import { LandingHero } from '../components/LandingHero'
 import { SquadBuilder } from '../components/SquadBuilder'
 
 export function HomePage({ shareParam }: { shareParam: string | null }) {
-  const squad = useSquad({ shareParam })
+  const location = useLocation()
+  const squad = useSquad({ shareParam, initialState: location.state?.savedSquad })
+  const counted = useRef(false)
+  useEffect(() => {
+    if (!squad.isPreview && squad.validation.isComplete && !counted.current) {
+      counted.current = true
+      recordLaunchEvent('squad_complete')
+    }
+  }, [squad.isPreview, squad.validation.isComplete])
 
   useEffect(() => {
     if (squad.isPreview) void trackSquadViewFromUrl()

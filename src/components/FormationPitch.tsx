@@ -138,6 +138,20 @@ export function FormationPitch({ squad }: FormationPitchProps) {
                           if (didDrag.current && bench.current?.contains(document.elementFromPoint(e.clientX, e.clientY))) {
                             squad.assignToSlot(slotId, null)
                           }
+                          // End auto-scroll immediately; lostpointercapture can arrive later.
+                          touch.current = null
+                          setDraggingSlot(null)
+                          setOverBench(false)
+                          if (e.currentTarget.hasPointerCapture(e.pointerId)) {
+                            e.currentTarget.releasePointerCapture(e.pointerId)
+                          }
+                          setTimeout(() => { didDrag.current = false }, 0)
+                        }}
+                        onPointerCancel={() => {
+                          touch.current = null
+                          setDraggingSlot(null)
+                          setOverBench(false)
+                          didDrag.current = false
                         }}
                         onLostPointerCapture={(e) => {
                           if (touch.current?.id !== e.pointerId) return

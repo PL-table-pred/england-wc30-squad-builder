@@ -6,7 +6,7 @@ import { useContactEmail } from '../hooks/useContactEmail'
 export function PrivacyPage() {
   const contactEmail = useContactEmail()
   const origin = getSiteOrigin()
-  const lastUpdated = '25 July 2026'
+  const lastUpdated = '14 December 2026'
 
   return (
     <LegalPageLayout
@@ -33,6 +33,8 @@ export function PrivacyPage() {
       <section>
         <h2>Data we collect</h2>
         <ul>
+          <li><strong>Account drafts and submissions:</strong> “Save to account” stores a private draft associated with your account. Posted predictions are public and can show your display name. Automatic device saving alone does not sync across devices.</li>
+          <li><strong>Product health:</strong> We count completed squads, successful link copies, PNG downloads, submissions and browser errors by day. These counters contain no names, email addresses, squad contents, URLs or persistent visitor identifiers. They are approximate event counts, not unique visitors.</li>
           <li>
             <strong>Account data (optional):</strong> If you register, Supabase Auth stores your email
             address and password (hashed). Your profile may include a display name, whether you are a

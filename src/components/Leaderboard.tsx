@@ -23,6 +23,7 @@ export function Leaderboard({ refreshKey = 0 }: LeaderboardProps) {
   const [reference, setReference] = useState<ReferenceSquadRow | null>(null)
   const [loading, setLoading] = useState(true)
   const [failed, setFailed] = useState(false)
+  const [examples, setExamples] = useState(false)
   const configured = isSupabaseConfigured()
 
   const latest = useRef(0)
@@ -35,7 +36,7 @@ export function Leaderboard({ refreshKey = 0 }: LeaderboardProps) {
     setLoading(true)
     setFailed(false)
     try {
-      const result = await fetchLeaderboard(15)
+      const result = await fetchLeaderboard(15, examples)
       if (request !== latest.current) return
       setEntries(result.entries)
       setReference(result.reference)
@@ -46,7 +47,7 @@ export function Leaderboard({ refreshKey = 0 }: LeaderboardProps) {
     } finally {
       if (request === latest.current) setLoading(false)
     }
-  }, [configured])
+  }, [configured, examples])
 
   useEffect(() => {
     void load()
@@ -66,7 +67,7 @@ export function Leaderboard({ refreshKey = 0 }: LeaderboardProps) {
       <div className="flex items-center justify-between gap-2">
         <div>
           <h3 className="text-lg font-bold text-england-navy">Community Leaderboard</h3>
-          <p className="text-sm text-slate-500">Ranked by accuracy vs the reference squad</p>
+          <p className="text-sm text-slate-500">Compared with an administrator’s benchmark, not an official England selection.</p>
           {reference?.label && (
             <p className="mt-1 text-xs text-slate-400">Reference: {reference.label}</p>
           )}
@@ -98,6 +99,7 @@ export function Leaderboard({ refreshKey = 0 }: LeaderboardProps) {
       <div className="mt-3 rounded-lg bg-slate-50 px-3 py-2 text-xs text-slate-500">
         10 pts per matching starter · 5 pts per matching bench player · 30 pts for correct captain
       </div>
+      <label className="mt-3 flex items-center gap-2 text-sm"><input type="checkbox" checked={examples} onChange={event => setExamples(event.target.checked)} />Show generated examples instead of community predictions</label>
 
       {loading ? (
         <p className="mt-4 text-sm text-slate-400">Loading leaderboard…</p>
@@ -109,7 +111,7 @@ export function Leaderboard({ refreshKey = 0 }: LeaderboardProps) {
         </p>
       ) : entries.length === 0 ? (
         <p className="mt-4 text-sm text-slate-400">
-          No squads submitted yet. Be the first to post yours!
+          {examples ? 'No eligible generated examples available.' : 'No community predictions yet. Build your squad and be the first to post yours!'}
         </p>
       ) : (
         <ol className="mt-4 space-y-2">
@@ -125,7 +127,7 @@ export function Leaderboard({ refreshKey = 0 }: LeaderboardProps) {
                   </span>
                   <div className="min-w-0">
                     <p className="truncate text-sm font-semibold text-england-navy">
-                      {row.bot_name ?? squadSummary(row.squad_param)}
+                      {row.submitter_name ?? row.bot_name ?? squadSummary(row.squad_param)}
                     </p>
                     {row.is_bot && <p className="text-xs font-semibold text-slate-600">Generated squad</p>}
                     {row.bot_name && (

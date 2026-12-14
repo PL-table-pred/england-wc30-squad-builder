@@ -12,7 +12,7 @@ const server = await createServer({
 })
 after(() => server.close())
 const load = name => server.ssrLoadModule('/src/' + name + '.ts')
-const { PLAYERS, PLAYERS_BY_ID } = await load('data/players')
+const { ENGLAND_PLAYERS: PLAYERS, PLAYERS_BY_ID } = await load('data/players')
 const { generateBotSquadState } = await load('lib/generateBotSquad')
 const { canAddPlayer, validateSquad, autoAssignStartingXI, FORMATIONS, FORMATION_SLOTS } = await load('utils/squadRules')
 const { decodeCompletePrediction, decodeSquadFromUrl, encodeSquadToUrl } = await load('utils/shareSquad')

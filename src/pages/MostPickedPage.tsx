@@ -19,7 +19,7 @@ export function MostPickedPage() {
   const statsDisabled = !siteSettings.stats_page_enabled && !isAdmin
   const configured = isSupabaseConfigured()
   const [stats, setStats] = useState<PickAggregationResult | null>(null)
-  const [includeBots, setIncludeBots] = useState(true)
+  const [includeBots, setIncludeBots] = useState(false)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
 
@@ -71,7 +71,7 @@ export function MostPickedPage() {
             <p className="text-sm font-semibold uppercase tracking-widest text-england-red">Community</p>
             <h1 className="mt-1 text-3xl font-extrabold text-england-navy sm:text-4xl">Most picked</h1>
             <p className="mt-2 max-w-2xl text-slate-600">
-              Compare England picks from fans and journalists. Generated squads are included by default.
+              Compare England picks from fans and journalists. Generated examples are excluded unless you include them.
             </p>
           </div>
           <div className="flex flex-wrap items-center gap-2">

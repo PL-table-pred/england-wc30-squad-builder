@@ -7,6 +7,8 @@ import { fetchAllPredictions, fetchReferenceSquad } from '../../lib/leaderboard'
 import { countPlayersByTier, normalizeSiteSettings } from '../../lib/playerPool'
 import { fetchQaBots } from '../../lib/qaBots'
 import { fetchAdminBlogPosts } from '../../lib/blogAdmin'
+import { getSupabase } from '../../lib/supabase'
+import { resolveAdminSecret } from '../../lib/adminAccess'
 
 export function AdminDashboardPage() {
   const [failed, setFailed] = useState(false)
@@ -21,6 +23,15 @@ export function AdminDashboardPage() {
   const [blogEnabled, setBlogEnabled] = useState(true)
   const [publishedPosts, setPublishedPosts] = useState(0)
   const [visiblePool, setVisiblePool] = useState(0)
+  const [metrics, setMetrics] = useState<Array<{day:string;event:string;count:number}>>([])
+  const [metricsFailed, setMetricsFailed] = useState(false)
+
+  useEffect(() => {
+    let active = true
+    void getSupabase()?.rpc('admin_launch_metrics', {p_admin_secret:resolveAdminSecret()})
+      .then(({data,error}) => { if (!active) return; if (error) setMetricsFailed(true); else setMetrics(data ?? []) }, () => { if (active) setMetricsFailed(true) })
+    return () => { active = false }
+  }, [])
 
   useEffect(() => {
     void (async () => {
@@ -169,6 +180,13 @@ export function AdminDashboardPage() {
         </div>
       )}
 
+      <section className="rounded-xl border border-slate-200 bg-white p-5">
+        <h3 className="text-xl font-bold">Launch health · last 7 days</h3>
+        <p className="my-2 text-sm text-slate-500">Approximate event counts, not unique visitors. Error counts contain no personal data or error messages.</p>
+        {metricsFailed ? <p role="alert">Health counters unavailable. Check Vercel runtime logs.</p>
+          : metrics.length ? <ul className="space-y-1 text-sm">{metrics.map(row => <li key={row.day+row.event}>{row.day} · {row.event.replaceAll('_',' ')}: <strong>{row.count}</strong></li>)}</ul>
+          : <p>No events recorded yet.</p>}
+      </section>
       <AdminNavGrid />
     </div>
   )

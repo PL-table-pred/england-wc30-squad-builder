@@ -8,6 +8,9 @@ import { STORAGE_KEY } from '../utils/squadRules'
 import { downloadSquadImage } from '../utils/exportSquadImage'
 import type { UseSquadReturn } from '../hooks/useSquad'
 import { SquadExportCard } from './SquadExportCard'
+import { useAuth } from '../contexts/AuthContext'
+import { saveMySquad } from '../lib/mySquads'
+import { recordLaunchEvent } from '../lib/launchMetrics'
 
 interface ShareBarProps {
   squad: UseSquadReturn
@@ -15,18 +18,24 @@ interface ShareBarProps {
 }
 
 export function ShareBar({ squad, onLeaderboardSubmit }: ShareBarProps) {
+  const { user } = useAuth()
+  const [saving, setSaving] = useState(false)
+  const [saved, setSaved] = useState<string | null>(null)
+  const [saveError, setSaveError] = useState('')
   const navigate = useNavigate()
   const { settings, loading, failed, refresh } = useSiteFeatures()
   const locked = settings.submissions_locked
   const exportRef = useRef<HTMLDivElement>(null)
   const [copied, setCopied] = useState(false)
+  const [shareUrl, setShareUrl] = useState('')
   const [confirmReset, setConfirmReset] = useState(false)
   const [exporting, setExporting] = useState(false)
   const [submitting, setSubmitting] = useState(false)
   const prediction = useMemo(() => encodeSquadToUrl(squad.state), [squad.state])
+  const accountPrediction = `${user?.id ?? 'guest'}:${prediction}`
   const [posted, setPosted] = useState<string | null>(null)
   const [failure, setFailure] = useState<{ prediction: string; message: string } | null>(null)
-  const submitted = posted === prediction
+  const submitted = posted === accountPrediction
   const canPost = !loading && !failed && !locked && !squad.isPreview && squad.validation.isComplete && !submitting && !submitted
 
   const useAsMySquad = () => {
@@ -46,12 +55,14 @@ export function ShareBar({ squad, onLeaderboardSubmit }: ShareBarProps) {
       return
     }
     const url = buildSquadUrl(prediction)
+    setShareUrl(url)
     try {
       await navigator.clipboard.writeText(url)
       setCopied(true)
+      recordLaunchEvent('share_link')
       setTimeout(() => setCopied(false), 2000)
     } catch {
-      window.prompt('Copy this link:', url)
+      setCopied(false)
     }
   }
 
@@ -60,6 +71,7 @@ export function ShareBar({ squad, onLeaderboardSubmit }: ShareBarProps) {
     setExporting(true)
     try {
       await downloadSquadImage(exportRef.current)
+      recordLaunchEvent('png_download')
     } catch {
       window.alert('Could not generate image. Try again.')
     } finally {
@@ -69,18 +81,20 @@ export function ShareBar({ squad, onLeaderboardSubmit }: ShareBarProps) {
 
   const handleSubmitLeaderboard = async () => {
     if (!canPost) return
+    if (!user) { navigate('/login?redirect=%2F%23builder'); return }
     setSubmitting(true)
     setFailure(null)
     try {
       const result = await submitSquadPrediction(prediction)
       if (!result.ok) {
         if (result.error?.includes('Submissions are currently closed')) void refresh()
-        setFailure({ prediction, message: result.error ?? 'Failed to submit' })
+        setFailure({ prediction: accountPrediction, message: result.error ?? 'Failed to submit' })
         return
       }
-      setPosted(prediction)
+      setPosted(accountPrediction)
+      recordLaunchEvent('submission')
     } catch {
-      setFailure({ prediction, message: 'Could not post your squad. Please try again.' })
+      setFailure({ prediction: accountPrediction, message: 'Could not post your squad. Please try again.' })
       return
     } finally {
       setSubmitting(false)
@@ -132,7 +146,7 @@ export function ShareBar({ squad, onLeaderboardSubmit }: ShareBarProps) {
               Browser storage failed. Copy the share link before leaving to keep your changes.
             </p>
           ) : (
-            <p className="text-sm font-semibold text-england-navy">Your prediction is auto-saved</p>
+            <p className="text-sm font-semibold text-england-navy">Your draft is auto-saved on this device</p>
           )}
           <p role="status" className={locked ? 'mt-2 text-sm font-semibold text-amber-900' : 'text-xs text-slate-600'}>
             {loading ? 'Checking submission status…'
@@ -145,9 +159,24 @@ export function ShareBar({ squad, onLeaderboardSubmit }: ShareBarProps) {
               ? 'Copy the link for rich previews on Twitter/WhatsApp — or download a PNG. Post to the leaderboard when ready.'
               : 'Complete your 26-man squad, fill the starting XI and pick a captain to post to the leaderboard.'}
           </p>
-          {!locked && failure?.prediction === prediction && <p role="alert" className="mt-1 text-xs text-rose-600">{failure.message}</p>}
+          {!locked && failure?.prediction === accountPrediction && <p role="alert" className="mt-1 text-xs text-rose-600">{failure.message}</p>}
+          {saveError && <p role="alert" className="mt-1 text-xs text-rose-600">{saveError}</p>}
+          {shareUrl === buildSquadUrl(prediction) && <div className="mt-3 max-w-lg text-sm">
+            <label className="block font-semibold" htmlFor="share-url">Your share link</label>
+            <input id="share-url" readOnly value={shareUrl} onFocus={event => event.currentTarget.select()} className="mt-1 w-full rounded border border-slate-300 p-2" />
+            <p className="mt-1">{copied ? 'Copied to clipboard.' : 'Select and copy the link if clipboard access is blocked.'} <a className="font-semibold underline" href={shareUrl} target="_blank" rel="noopener noreferrer">Open shared squad</a></p>
+          </div>}
+          {user && saved === accountPrediction && <p role="status" className="mt-1 text-sm text-green-700">Saved to your account. Open My squads on any device.</p>}
         </div>
         <div className="flex flex-wrap gap-2">
+          {user && !squad.isPreview && <button type="button" disabled={saving || saved === accountPrediction}
+            className="rounded-lg border border-slate-200 px-3 py-2 text-sm font-semibold disabled:opacity-50"
+            onClick={() => {
+              setSaving(true); setSaveError('')
+              void saveMySquad(prediction).then(() => setSaved(accountPrediction))
+                .catch(() => setSaveError('Could not save to your account. Your device draft is unchanged. Please try again.'))
+                .finally(() => setSaving(false))
+            }}>{saving ? 'Saving…' : saved === accountPrediction ? 'Saved to account' : 'Save to account'}</button>}
           <button
             type="button"
             onClick={squad.undo}
@@ -189,7 +218,7 @@ export function ShareBar({ squad, onLeaderboardSubmit }: ShareBarProps) {
               disabled={!canPost}
               className="rounded-lg bg-england-navy px-4 py-2 text-sm font-semibold text-white transition-colors hover:bg-slate-800 disabled:cursor-not-allowed disabled:opacity-50"
             >
-              {loading ? 'Checking…' : failed ? 'Posting unavailable' : locked ? 'Submissions closed' : submitted ? 'Posted!' : submitting ? 'Posting…' : 'Post to leaderboard'}
+              {loading ? 'Checking…' : failed ? 'Posting unavailable' : locked ? 'Submissions closed' : submitted ? 'Posted!' : submitting ? 'Posting…' : user ? 'Post to leaderboard' : 'Sign in to post'}
             </button>
           )}
           <button

@@ -1,4 +1,4 @@
-import { PLAYERS } from '../data/players'
+import { ENGLAND_PLAYERS as PLAYERS, INELIGIBLE_PLAYER_IDS } from '../data/players'
 import type { Formation, Player, SquadState } from '../types/player'
 import { MAX_SQUAD_SIZE, MIN_GOALKEEPERS } from '../types/player'
 import { createEmptyStartingXI, fitsKeeperRole, FORMATIONS, FORMATION_SLOTS } from '../utils/squadRules'
@@ -115,6 +115,7 @@ export function canGenerateBotSquad(pool: Player[]): boolean {
 
 /** Build a random but realistic complete squad for a QA bot. */
 export function generateBotSquadState(pool: Player[] = PLAYERS): SquadState {
+  pool = pool.filter(player => !INELIGIBLE_PLAYER_IDS.some(id => id === player.id))
   if (!canGenerateBotSquad(pool)) throw new Error('Enable at least 3 goalkeepers and 23 outfield players')
   const formation = pickFormation()
   const composition = pickSquadComposition()

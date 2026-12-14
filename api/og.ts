@@ -1,8 +1,12 @@
-import { ImageResponse } from '@vercel/og'
+import satori from 'satori'
+import { Resvg } from '@resvg/resvg-js'
+import { readFileSync } from 'node:fs'
+import { createRequire } from 'node:module'
 import { createElement as h, type CSSProperties, type ReactNode } from 'react'
 import { previewMeta } from './squadMeta'
 
-export const config = { runtime: 'edge' }
+const require = createRequire(import.meta.url)
+const font = readFileSync(require.resolve('@fontsource/noto-sans/files/noto-sans-latin-400-normal.woff'))
 
 function box(style: CSSProperties, ...children: ReactNode[]) {
   return h('div', { style: { display: 'flex', ...style } }, ...children)
@@ -13,7 +17,7 @@ function shorten(value: string, limit: number) {
   return chars.length <= limit ? value : chars.slice(0, limit - 1).join('') + '…'
 }
 
-export default async function handler(request: Request) {
+export async function GET(request: Request) {
   const preview = await previewMeta(new URL(request.url).searchParams)
   const squad = preview.squad
   const title = squad ? `England · ${squad.formation}` : shorten(preview.title, 52)
@@ -41,8 +45,13 @@ export default async function handler(request: Request) {
     box({ borderTop: '2px solid #465775', paddingTop: 24, justifyContent: 'space-between', fontSize: 23 },
       box({ color: '#bfceed', maxWidth: 855, lineClamp: 1 }, detail), box({}, 'lionxi.co')),
   )
-  return new ImageResponse(card, {
-    width: 1200, height: 630,
-    headers: { 'Cache-Control': 'public, s-maxage=3600, stale-while-revalidate=86400' },
+  const svg = await satori(card, {
+    width: 1200, height: 630, fonts: [{ name: 'Noto Sans', data: font, weight: 400 }],
   })
+  const png = new Resvg(svg, { font: { loadSystemFonts: false } }).render().asPng()
+  return new Response(new Uint8Array(png), { headers: {
+    'Content-Type': 'image/png',
+    'Cache-Control': 'public, s-maxage=3600, stale-while-revalidate=86400',
+  } })
 }
+

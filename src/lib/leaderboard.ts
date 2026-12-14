@@ -45,14 +45,14 @@ export async function fetchAllPredictions(): Promise<SquadPredictionRow[]> {
   return rows.sort((a, b) => Date.parse(b.created_at) - Date.parse(a.created_at))
 }
 
-export async function fetchLeaderboard(limit = 20): Promise<{
+export async function fetchLeaderboard(limit = 20, includeExamples = false): Promise<{
   entries: LeaderboardEntry[]
   reference: ReferenceSquadRow | null
 }> {
   const supabase = getSupabase()
   if (!supabase) return { entries: [], reference: null }
 
-  const { data, error } = await supabase.rpc('get_leaderboard', { p_limit: limit })
+  const { data, error } = await supabase.rpc('get_leaderboard', { p_limit: limit, p_include_examples: includeExamples })
   if (error) throw new Error(error.message)
   const { reference, entries: predictions } = data as {
     reference: ReferenceSquadRow | null
