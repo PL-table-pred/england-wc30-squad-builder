@@ -228,8 +228,10 @@ def account_draft_checks(browser):
     page.on("dialog", lambda dialog: dialog.accept())
     page.get_by_role("button", name="Load account draft", exact=True).click()
     page.get_by_role("button", name="GK, Jordan Pickford", exact=True).wait_for()
+    page.goto("http://localhost:5194/auth/callback?type=recovery")
+    page.get_by_role("heading", name="Set new password", exact=True).wait_for()
     context.close()
-    print("Account draft save, listing and restore passed")
+    print("Account draft save, listing, restore and recovery routing passed")
 
 
 with sync_playwright() as pw:

@@ -269,7 +269,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     }
 
     const { error } = await supabase.auth.resetPasswordForEmail(email.trim(), {
-      redirectTo: getAuthCallbackUrl(),
+      redirectTo: getAuthCallbackUrl() + '?type=recovery',
     })
     if (error) {
       return { error: error.message }
