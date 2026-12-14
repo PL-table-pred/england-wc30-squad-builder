@@ -37,7 +37,7 @@ export function FormationPitch({ squad }: FormationPitchProps) {
       if (!inside) {
         const edge = 72
         const speed = Math.max(0, y + edge - window.innerHeight) - Math.max(0, edge - y)
-        if (speed) window.scrollBy(0, Math.sign(speed) * Math.ceil(Math.abs(speed) / 5))
+        if (speed) window.scrollBy({ top: Math.sign(speed) * Math.ceil(Math.abs(speed) / 5), behavior: 'instant' })
       }
       frame = requestAnimationFrame(follow)
     }
