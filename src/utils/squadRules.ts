@@ -1,7 +1,7 @@
-import { findCatalogPlayerByName, playerIdentity, customNameFits } from '../lib/customPlayers'
-import { INELIGIBLE_PLAYER_IDS } from '../data/players'
+import { findCatalogPlayerByName, playerIdentity, customNameFits } from '../lib/customPlayers.js'
+import { INELIGIBLE_PLAYER_IDS } from '../data/players.js'
 import type { Formation, PitchSlot, Player, Position } from '../types/player'
-import { MAX_GOALKEEPERS, MAX_SQUAD_SIZE, MIN_GOALKEEPERS } from '../types/player'
+import { MAX_GOALKEEPERS, MAX_SQUAD_SIZE, MIN_GOALKEEPERS } from '../types/player.js'
 
 /** Sorted by number of defenders (first digit), then by shape. */
 export const FORMATIONS: Formation[] = [

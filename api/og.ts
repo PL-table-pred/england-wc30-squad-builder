@@ -3,7 +3,7 @@ import { Resvg } from '@resvg/resvg-js'
 import { readFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
 import { createElement as h, type CSSProperties, type ReactNode } from 'react'
-import { previewMeta } from './squadMeta'
+import { previewMeta } from './squadMeta.js'
 
 const require = createRequire(import.meta.url)
 const font = readFileSync(require.resolve('@fontsource/noto-sans/files/noto-sans-latin-400-normal.woff'))
@@ -54,4 +54,3 @@ export async function GET(request: Request) {
     'Cache-Control': 'public, s-maxage=3600, stale-while-revalidate=86400',
   } })
 }
-

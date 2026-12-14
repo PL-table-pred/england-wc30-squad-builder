@@ -1,8 +1,8 @@
 import type { Formation, Player, SquadState } from '../types/player'
-import { PLAYERS_BY_ID } from '../data/players'
-import { MAX_GOALKEEPERS, MAX_SQUAD_SIZE } from '../types/player'
-import { isCustomPlayerId, playerIdentity, playersFromSquadState, positionFromSubPosition } from '../lib/customPlayers'
-import { createEmptyStartingXI, fitsKeeperRole, isFormation, validCatalogRole, validateSquad } from './squadRules'
+import { PLAYERS_BY_ID } from '../data/players.js'
+import { MAX_GOALKEEPERS, MAX_SQUAD_SIZE } from '../types/player.js'
+import { isCustomPlayerId, playerIdentity, playersFromSquadState, positionFromSubPosition } from '../lib/customPlayers.js'
+import { createEmptyStartingXI, fitsKeeperRole, isFormation, validCatalogRole, validateSquad } from './squadRules.js'
 
 export interface SharedCustomPlayer {
   i: string

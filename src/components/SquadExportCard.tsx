@@ -108,4 +108,3 @@ export function SquadExportCard({ squad }: SquadExportCardProps) {
     </div>
   )
 }
-
