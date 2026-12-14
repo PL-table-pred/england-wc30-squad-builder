@@ -4,7 +4,7 @@
   "framework": "vite",
   "functions": {
     "api/og.ts": {
-      "includeFiles": "node_modules/@fontsource/noto-sans/files/noto-sans-latin-400-normal.woff"
+      "includeFiles": "node_modules/{@fontsource/noto-sans/files/noto-sans-latin-400-normal.woff,harfbuzzjs/hb.wasm}"
     }
   },
   "rewrites": [
