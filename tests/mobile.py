@@ -77,6 +77,12 @@ def exercise(browser, width):
         print("Undo failure:", {"width": width, "state": state(), "events": page.evaluate("window.undoEvents"),
                                 "button": button("Undo").bounding_box(), "scroll": page.evaluate("window.scrollY")})
         raise
+    # A generated compatibility click must not apply a second history action.
+    assert len(state()["selectedIds"]) == 2
+    button("Redo").tap()
+    page.wait_for_function("JSON.parse(localStorage.getItem('england-wc30-squad'))?.startingXI.gk === null")
+    button("Undo").tap()
+    page.wait_for_function("JSON.parse(localStorage.getItem('england-wc30-squad'))?.startingXI.gk === 'gk-pickford'")
     assert not any("Admin" in s for s in scripts)
     before = len(scripts)
     with page.expect_download(timeout=10000) as event:

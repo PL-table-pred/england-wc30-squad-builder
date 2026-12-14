@@ -11,6 +11,7 @@ import { SquadExportCard } from './SquadExportCard'
 import { useAuth } from '../contexts/AuthContext'
 import { saveMySquad } from '../lib/mySquads'
 import { recordLaunchEvent } from '../lib/launchMetrics'
+import { HistoryButton } from './HistoryButton'
 
 interface ShareBarProps {
   squad: UseSquadReturn
@@ -177,24 +178,8 @@ export function ShareBar({ squad, onLeaderboardSubmit }: ShareBarProps) {
                 .catch(() => setSaveError('Could not save to your account. Your device draft is unchanged. Please try again.'))
                 .finally(() => setSaving(false))
             }}>{saving ? 'Saving…' : saved === accountPrediction ? 'Saved to account' : 'Save to account'}</button>}
-          <button
-            type="button"
-            onClick={squad.undo}
-            disabled={!squad.canUndo}
-            title="Undo (Ctrl+Z)"
-            className="rounded-lg bg-slate-100 px-3 py-2 text-sm font-semibold text-england-navy transition-colors hover:bg-slate-200 disabled:cursor-not-allowed disabled:opacity-40"
-          >
-            Undo
-          </button>
-          <button
-            type="button"
-            onClick={squad.redo}
-            disabled={!squad.canRedo}
-            title="Redo (Ctrl+Y)"
-            className="rounded-lg bg-slate-100 px-3 py-2 text-sm font-semibold text-england-navy transition-colors hover:bg-slate-200 disabled:cursor-not-allowed disabled:opacity-40"
-          >
-            Redo
-          </button>
+          <HistoryButton label="Undo" disabled={!squad.canUndo} action={squad.undo} />
+          <HistoryButton label="Redo" disabled={!squad.canRedo} action={squad.redo} />
           <button
             type="button"
             onClick={handleExport}
