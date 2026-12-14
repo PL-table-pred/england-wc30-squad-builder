@@ -1,12 +1,10 @@
 import satori from 'satori'
 import { Resvg } from '@resvg/resvg-js'
 import { readFileSync } from 'node:fs'
-import { createRequire } from 'node:module'
 import { createElement as h, type CSSProperties, type ReactNode } from 'react'
 import { previewMeta } from './squadMeta.js'
 
-const require = createRequire(import.meta.url)
-const font = readFileSync(require.resolve('@fontsource/noto-sans/files/noto-sans-latin-400-normal.woff'))
+const font = readFileSync(new URL('./assets/Geist-Regular.ttf', import.meta.url))
 
 function box(style: CSSProperties, ...children: ReactNode[]) {
   return h('div', { style: { display: 'flex', ...style } }, ...children)
@@ -34,7 +32,7 @@ export async function GET(request: Request) {
   )
   const card = box({
     width: '100%', height: '100%', flexDirection: 'column', padding: '56px 72px',
-    backgroundColor: '#0b1936', color: '#ffffff', borderTop: '14px solid #ce1124',
+    backgroundColor: '#0b1936', color: '#ffffff', borderTop: '14px solid #ce1124', fontFamily: 'Geist',
   },
     box({ alignItems: 'center', justifyContent: 'space-between', fontSize: 34 },
       box({ alignItems: 'center' }, flag, box({ marginLeft: 22, fontWeight: 700 }, 'LionXI')),
@@ -46,7 +44,7 @@ export async function GET(request: Request) {
       box({ color: '#bfceed', maxWidth: 855, lineClamp: 1 }, detail), box({}, 'lionxi.co')),
   )
   const svg = await satori(card, {
-    width: 1200, height: 630, fonts: [{ name: 'Noto Sans', data: font, weight: 400 }],
+    width: 1200, height: 630, embedFont: true, fonts: [{ name: 'Geist', data: font, weight: 400 }],
   })
   const png = new Resvg(svg, { font: { loadSystemFonts: false } }).render().asPng()
   return new Response(new Uint8Array(png), { headers: {

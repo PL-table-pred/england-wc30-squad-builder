@@ -89,7 +89,7 @@ python tests/mobile.py
 The tests cover 320px and 390px mobile layouts. Chromium simulates touch dragging. WebKit exercises the tap-based bench action. Both check keyboard focus, undo, custom players, draft recovery, reduced motion and PNG downloads.
 
 The production social image handler uses Satori and Resvg on the Node.js runtime
-to return a 1200 × 630 PNG with a bundled Noto Sans font. The Node tests render
+to return a 1200 × 630 PNG with a bundled, OFL-licensed Geist font. The Node tests render
 these images locally and check their dimensions and content type. The Vite
 preview server only serves the browser app.
 
