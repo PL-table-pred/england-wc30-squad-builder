@@ -1,4 +1,4 @@
-import { PLAYERS } from '../data/players'
+import { ENGLAND_PLAYERS } from '../data/players'
 import { FORMATIONS } from '../utils/squadRules'
 
 interface LandingHeroProps {
@@ -6,7 +6,7 @@ interface LandingHeroProps {
 }
 
 export function LandingHero({ onStart }: LandingHeroProps) {
-  const poolCount = String(PLAYERS.length)
+  const poolCount = String(ENGLAND_PLAYERS.length)
   const formationCount = String(FORMATIONS.length)
 
   return (
