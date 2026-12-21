@@ -3,7 +3,6 @@ import { Link, useSearchParams } from 'react-router-dom'
 import { useSiteFeatures } from '../contexts/SiteFeaturesContext'
 import { buildSquadUrl, decodeSquadFromUrl } from '../utils/shareSquad'
 import { formatSquadSummaryLine } from '../lib/customPlayers'
-import { formatScoreBreakdown } from '../utils/squadScore'
 import { fetchLeaderboardPage, type LeaderboardPageResult } from '../lib/leaderboardPage'
 import { isSupabaseConfigured } from '../lib/supabase'
 import { FORMATIONS, isFormation } from '../utils/squadRules'
@@ -67,12 +66,7 @@ export function Leaderboard({ refreshKey = 0 }: { refreshKey?: number }) {
       </div>
     </div>
     {!checking && !settingsFailed && settings.submissions_locked && <p className="mt-3 rounded-lg bg-amber-50 p-3 text-sm text-amber-900">Leaderboard submissions are closed. You can still browse squads.</p>}
-    {page && <div className="mt-3 text-sm text-slate-500">
-      {page.reference ? <>
-        <p>Compared with an administrator’s benchmark, not an official England selection.</p>
-        <p className="mt-1 text-xs">10 pts per matching starter · 5 pts per matching bench player · 30 pts for correct captain</p>
-      </> : <p>Newest squads first. Scoring will begin once a benchmark is published.</p>}
-    </div>}
+    <p className="mt-3 text-sm text-slate-500">Newest squads first.</p>
     <div className="mt-4 flex flex-wrap gap-4">
       <div className="flex min-w-40 flex-1 flex-col gap-1 text-sm font-semibold text-england-navy">
         <label htmlFor="leaderboard-formation">Formation</label>
@@ -93,15 +87,13 @@ export function Leaderboard({ refreshKey = 0 }: { refreshKey?: number }) {
         const name = row.submitter_name ?? row.bot_name ?? 'Fan prediction'
         return <li key={row.id} data-prediction-id={row.id} className="rounded-lg border border-slate-200 bg-slate-50 p-3">
           <div className="flex items-start gap-3">
-            {row.rank !== null && <span aria-label={`Overall rank ${row.rank}`} className="flex h-8 min-w-8 shrink-0 items-center justify-center rounded-full bg-england-navy px-1 text-xs font-bold text-white">{row.rank}</span>}
             <div className="min-w-0 flex-1">
               <h3 className="break-words text-base font-bold text-england-navy">{name}</h3>
               {row.bot_country_code && <div className="mt-1 text-xs text-slate-600"><CountryLabel code={row.bot_country_code} /></div>}
               <p className="mt-2 text-sm font-semibold text-slate-700">{row.formation}</p>
               {state && <p className="mt-1 text-xs text-slate-500">{formatSquadSummaryLine(state)}</p>}
-              <p className="mt-1 text-xs text-slate-500">{row.score ? formatScoreBreakdown(row.score) + ' · ' : ''}Posted {new Date(row.created_at).toLocaleDateString()}</p>
+              <p className="mt-1 text-xs text-slate-500">Posted {new Date(row.created_at).toLocaleDateString()}</p>
             </div>
-            {row.score && <span className="shrink-0 rounded-full bg-white px-2 py-1 text-xs font-bold text-england-red">{row.score.total} pts</span>}
           </div>
           <a href={buildSquadUrl(row.squad_param)} className="mt-3 inline-block rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm font-semibold text-england-red hover:bg-red-50">View {name}’s squad</a>
         </li>

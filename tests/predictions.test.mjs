@@ -248,7 +248,7 @@ test('paginated leaderboard distinguishes benchmark resets, unscored pages and m
   let calls = 0
   t.mock.method(globalThis, 'fetch', async input => {
     calls++
-    assert.ok(new URL(input.url ?? input).pathname.endsWith('/rpc/get_leaderboard_page'))
+    assert.ok(new URL(input.url ?? input).pathname.endsWith('/rpc/get_recent_squads'))
     return Response.json(response)
   })
   const { fetchLeaderboardPage } = await load('lib/leaderboardPage')

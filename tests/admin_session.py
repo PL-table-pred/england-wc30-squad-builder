@@ -347,7 +347,6 @@ def leaderboard_checks(browser):
              "formation": json.loads(base64.b64decode(bot['squad_param']))['f']} for i, bot in enumerate(bots)]
     fail_more = True
     hold_formation = False
-    benchmark = False
     reset_more = False
     pending = []
 
@@ -356,18 +355,9 @@ def leaderboard_checks(browser):
                     and (not payload['p_formation'] or row['formation'] == payload['p_formation'])]
         remaining = [row for row in filtered if row['example_order'] > (int(payload['p_after']['id']) + 1 if payload['p_after'] else 0)]
         entries = [dict(row) for row in remaining[:20]]
-        ref = json.loads(base64.b64decode(bots[0]['squad_param']))
-        ref_xi = set(ref['xi'].values())
-        ref_bench = set(ref['s']) - ref_xi
-        if benchmark:
-            for entry in entries:
-                state = json.loads(base64.b64decode(entry['squad_param']))
-                xi = set(state['xi'].values())
-                entry['total'] = 10 * len(xi & ref_xi) + 5 * len((set(state['s']) - xi) & ref_bench) + (30 if state['c'] == ref['c'] else 0)
-                entry['rank'] = int(entry['id']) + 1
         return {"entries": entries, "total": len(filtered), "snapshot": 173,
-                "reference": {"id": 1, "squad_param": bots[0]['squad_param'], "label": "Test benchmark", "updated_at": "2026-12-21T00:00:00Z"} if benchmark else None,
-                "referenceVersion": "benchmark" if benchmark else "none",
+                "reference": None,
+                "referenceVersion": "newest-v1",
                 "nextCursor": {"id": entries[-1]["id"], "createdAt": entries[-1]["created_at"], "score": entries[-1]['total']} if len(remaining) > 20 else None}
 
     def respond(route):
@@ -375,7 +365,7 @@ def leaderboard_checks(browser):
         endpoint = route.request.url.split('/')[-1].split('?')[0]
         if endpoint == 'get_contest_settings':
             route.fulfill(json=settings)
-        elif endpoint == 'get_leaderboard_page':
+        elif endpoint == 'get_recent_squads':
             payload = route.request.post_data_json
             assert payload['p_style'] is None
             if payload['p_after'] and reset_more:
@@ -438,15 +428,14 @@ def leaderboard_checks(browser):
     hold_formation = False
     formation.select_option('')
     page.get_by_text('Showing 20 of 173 matching squads', exact=True).wait_for()
-    benchmark = True
     reset_more = True
     page.get_by_role('button', name='Load more', exact=True).click()
-    page.get_by_text('215 pts', exact=True).wait_for()
-    assert cards.count() == 20
-    assert page.get_by_label('Overall rank 1', exact=True).is_visible()
+    page.get_by_text('Showing 20 of 173 matching squads', exact=True).wait_for()
     page.get_by_role('button', name='Load more', exact=True).click()
     page.get_by_text('Showing 40 of 173 matching squads', exact=True).wait_for()
-    assert page.get_by_label('Overall rank 40', exact=True).is_visible()
+    assert not page.get_by_text('pts', exact=False).count()
+    assert not page.get_by_label('Overall rank 1', exact=True).count()
+    page.get_by_text('Newest squads first.', exact=True).wait_for()
     for width in [390,320]:
         page.set_viewport_size({"width": width, "height": 844})
         assert page.evaluate('document.documentElement.scrollWidth <= window.innerWidth'), page.evaluate('Array.from(document.querySelectorAll("main *")).filter(e => e.getBoundingClientRect().right > window.innerWidth).map(e => ({tag:e.tagName, text:e.textContent.slice(0,100), width:e.getBoundingClientRect().width}))')
