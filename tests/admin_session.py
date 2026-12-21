@@ -1,6 +1,8 @@
 """Run against the local test build configured with https://test.invalid."""
 from pathlib import Path
 import shutil
+import json
+import base64
 from playwright.sync_api import sync_playwright
 
 
@@ -328,6 +330,99 @@ def bot_preview_checks(browser):
     print('Bot preview, publish retry, load/save failures and unsaved-edit protection passed')
 
 
+def examples_checks(browser):
+    context = browser.new_context(viewport={"width": 390, "height": 844})
+    page = context.new_page()
+    page.set_default_timeout(10000)
+    settings = {"disabled_player_ids": [], "submissions_locked": False,
+                "blog_enabled": True, "stats_page_enabled": True,
+                "youth_u21_enabled": True, "youth_u18_enabled": True}
+    directory = Path('supabase/seeds/lionxi-examples-v1')
+    manifest = json.loads((directory / 'manifest.json').read_text())
+    bots = [bot for batch in manifest['batches'] for bot in json.loads((directory / batch['file']).read_text())]
+    rows = [{**bot, "id": str(i), "example_order": i + 1,
+             "bot_formation": json.loads(base64.b64decode(bot['squad_param']))['f']} for i, bot in enumerate(bots)]
+    fail_more = True
+    hold_youth = False
+    pending = []
+
+    def result(payload):
+        filtered = [row for row in rows if (not payload['p_style'] or row['bot_style'] == payload['p_style'])
+                    and (not payload['p_formation'] or row['bot_formation'] == payload['p_formation'])]
+        remaining = [row for row in filtered if row['example_order'] > payload['p_after']]
+        entries = remaining[:20]
+        return {"entries": entries, "total": len(filtered), "libraryTotal": 150, "snapshot": 150,
+                "nextCursor": entries[-1]['example_order'] if len(remaining) > 20 else None}
+
+    def respond(route):
+        nonlocal fail_more
+        endpoint = route.request.url.split('/')[-1].split('?')[0]
+        if endpoint == 'get_contest_settings':
+            route.fulfill(json=settings)
+        elif endpoint == 'get_example_squads':
+            payload = route.request.post_data_json
+            if payload['p_after'] and fail_more:
+                fail_more = False
+                route.fulfill(status=503, json={"message": "Load more unavailable"})
+            elif hold_youth and payload['p_style'] == 'youth' and not payload['p_formation']:
+                pending.append((route, result(payload)))
+            else:
+                route.fulfill(json=result(payload))
+        else:
+            route.fulfill(json=[])
+
+    page.route('https://test.invalid/**', respond)
+    page.goto('http://localhost:5194/examples')
+    page.get_by_text('Showing 20 of 150 matching examples', exact=True).wait_for()
+    cards = page.locator('[data-example-id]')
+    assert cards.count() == 20
+    assert page.get_by_role('link', name='Examples', exact=True).is_visible()
+    page.get_by_role('button', name='Load more', exact=True).click()
+    page.get_by_text('Could not load more examples.', exact=False).wait_for()
+    assert cards.count() == 20
+    page.get_by_role('button', name='Retry examples', exact=True).click()
+    page.get_by_text('Showing 40 of 150 matching examples', exact=True).wait_for()
+    for expected in [60,80,100,120,140,150]:
+        page.get_by_role('button', name='Load more', exact=True).click()
+        page.get_by_text(f'Showing {expected} of 150 matching examples', exact=True).wait_for()
+    assert not page.get_by_role('button', name='Load more', exact=True).count()
+    assert len(set(cards.evaluate_all('(nodes) => nodes.map(n => n.dataset.exampleId)'))) == 150
+    assert page.get_by_text('United Kingdom', exact=True).count() == 135
+    assert page.get_by_text('Bulgaria', exact=True).count() == 5
+    assert page.get_by_text('Generated example', exact=True).count() == 150
+    style = page.get_by_label('Selection style', exact=True)
+    formation = page.get_by_label('Formation', exact=True)
+    style.select_option('youth')
+    page.get_by_text('Showing 20 of 50 matching examples', exact=True).wait_for()
+    formation.select_option('4-3-3')
+    expected = len([row for row in rows if row['bot_style'] == 'youth' and row['bot_formation'] == '4-3-3'])
+    page.get_by_text(f'Showing {min(20, expected)} of {expected} matching examples', exact=True).wait_for()
+    assert cards.count() == min(20, expected)
+    assert all('Youth-focused' in text and '4-3-3' in text for text in cards.all_text_contents())
+    formation.select_option('')
+    page.get_by_text('Showing 20 of 50 matching examples', exact=True).wait_for()
+    hold_youth = True
+    style.select_option('balanced')
+    page.get_by_text('Showing 20 of 50 matching examples', exact=True).wait_for()
+    style.select_option('youth')
+    page.get_by_text('Loading examples…', exact=True).wait_for()
+    style.select_option('experienced')
+    page.get_by_text('Showing 20 of 50 matching examples', exact=True).wait_for()
+    assert pending
+    for route, data in pending:
+        route.fulfill(json=data)
+    page.wait_for_timeout(100)
+    assert all('Experienced' in text for text in cards.all_text_contents())
+    for width in [390,320]:
+        page.set_viewport_size({"width": width, "height": 844})
+        assert page.evaluate('document.documentElement.scrollWidth <= window.innerWidth')
+    cards.first.get_by_role('link').click()
+    page.get_by_role('button', name='Copy share link', exact=True).wait_for()
+    assert page.get_by_role('button', name='Copy share link', exact=True).is_enabled()
+    context.close()
+    print('Examples pagination, filters, flags, stale responses, retry and mobile layout passed')
+
+
 with sync_playwright() as pw:
     path = None if Path(pw.chromium.executable_path).exists() else shutil.which("chromium")
     browser = pw.chromium.launch(executable_path=path)
@@ -339,4 +434,8 @@ with sync_playwright() as pw:
     statistics_checks(browser)
     account_draft_checks(browser)
     bot_preview_checks(browser)
+    examples_checks(browser)
     browser.close()
+    webkit = pw.webkit.launch()
+    examples_checks(webkit)
+    webkit.close()

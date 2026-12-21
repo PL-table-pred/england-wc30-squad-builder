@@ -29,6 +29,7 @@ function labelForId(id: string, customById: Map<string, string>): string {
 }
 
 const pages = new Map([
+  ['examples', ['Example England squads', 'Explore generated England 2030 squad examples by selection style and formation.']],
   ['leaderboard', ['Squad leaderboard', 'Compare England squad predictions and see how fans rank.']],
   ['stats', ['Most picked players', 'Compare fan predictions and generated squads for England in 2030.']],
   ['blog', ['LionXI blog', 'Read about England players and World Cup squad predictions.']],

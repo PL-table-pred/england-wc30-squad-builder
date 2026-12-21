@@ -9,6 +9,7 @@ import { decodeSquadFromUrl } from '../utils/shareSquad'
 import { deleteAllQaBots, fetchQaBots, previewQaBots, publishQaBots, type BotPreview, type SeedQaBotsResult } from '../lib/qaBots'
 import type { QaBotRow } from '../lib/supabase'
 import { BotSquadEditor } from './admin/BotSquadEditor'
+import { CountryLabel } from './CountryLabel'
 
 interface AdminBotMakerProps { onBotsChanged?: () => void; embedded?: boolean }
 export function AdminBotMaker({ onBotsChanged, embedded = false }: AdminBotMakerProps) {
@@ -131,7 +132,7 @@ export function AdminBotMaker({ onBotsChanged, embedded = false }: AdminBotMaker
           const starters = new Set(Object.values(candidate.state.startingXI))
           return <details key={candidate.squadParam} className="rounded border border-slate-200 p-3">
             <summary className="cursor-pointer text-sm font-semibold">
-              {candidate.displayName} · {BOT_STYLE_LABELS[candidate.style]} · {candidate.state.formation} · Average age {candidate.averageAge.toFixed(1)}
+              {candidate.displayName} · <CountryLabel code={candidate.countryCode} /> · {BOT_STYLE_LABELS[candidate.style]} · {candidate.state.formation} · Average age {candidate.averageAge.toFixed(1)}
               {outcome && <span> · {outcome.status}{outcome.error ? ': ' + outcome.error : ''}</span>}
             </summary>
             <p className="mt-2 text-sm">Captain: {PLAYERS_BY_ID[candidate.state.captainId!]?.name}</p>
@@ -155,6 +156,7 @@ export function AdminBotMaker({ onBotsChanged, embedded = false }: AdminBotMaker
             return <li key={bot.id}><button type="button" disabled={busy} onClick={() => selectBot(bot.id)}
               className={'w-full rounded p-2 text-left text-sm disabled:opacity-50 ' + (selectedId === bot.id ? 'bg-violet-100' : 'hover:bg-violet-50')}>
               <span className="block font-semibold">{bot.bot_name}</span>
+              <span className="block text-xs text-slate-600"><CountryLabel code={bot.bot_country_code} />{bot.bot_style ? ' · ' + BOT_STYLE_LABELS[bot.bot_style] : ''}</span>
               <span className="text-xs text-slate-500">{state ? formatSquadSummaryLine(state) : 'Invalid squad'}</span>
             </button></li>
           })}</ul>

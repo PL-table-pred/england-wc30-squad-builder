@@ -1,0 +1,27 @@
+{
+  "release": "lionxi-examples-v1",
+  "seed": "lionxi-examples-v1-150",
+  "settings": {
+    "submissions_locked": false,
+    "contact_email": null,
+    "youth_u21_enabled": true,
+    "youth_u18_enabled": true,
+    "stats_page_enabled": true,
+    "blog_enabled": true,
+    "disabled_player_ids": []
+  },
+  "batches": [
+    {
+      "batchId": "168590b8-30b2-4a50-94e9-fa7afeaa8fad",
+      "file": "batch-1.json"
+    },
+    {
+      "batchId": "8e18d0b4-d992-409e-bf2e-cf56c38a22df",
+      "file": "batch-2.json"
+    },
+    {
+      "batchId": "2e2f006d-929b-4f69-ad7e-96d6cfe95e5a",
+      "file": "batch-3.json"
+    }
+  ]
+}
