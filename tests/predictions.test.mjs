@@ -20,8 +20,8 @@ const { calculateSquadScore } = await load('utils/squadScore')
 const { diffSquads } = await load('utils/squadCompare')
 const keepers = PLAYERS.filter(p => p.position === 'GK')
 const outfield = PLAYERS.filter(p => p.position !== 'GK')
-const squad = [...keepers.slice(0, 3), ...outfield.slice(0, 23)]
-const ref = generateBotSquadState(squad)
+const ref = generateBotSquadState(PLAYERS, { seed: 'prediction-fixture' })
+const squad = ref.selectedIds.map(id => PLAYERS_BY_ID[id])
 
 test('reserve three keeper places regardless of selection order', () => {
   for (let count = 0; count <= 3; count++) {
@@ -48,8 +48,8 @@ test('1,000 bots have one starting keeper and complete squads, including restric
     assert.equal(Object.values(state.startingXI).filter(id => PLAYERS_BY_ID[id].position === 'GK').length, 1)
     assert.ok(decodeCompletePrediction(encodeSquadToUrl(state)))
   }
-  assert.throws(() => generateBotSquadState(squad.slice(1)), /goalkeepers/)
-  assert.throws(() => generateBotSquadState(squad.slice(0, -1)), /outfield/)
+  assert.throws(() => generateBotSquadState([...keepers.slice(0, 2), ...outfield]), /goalkeepers/)
+  assert.throws(() => generateBotSquadState([...keepers, ...outfield.slice(0, 22)]), /outfield/)
 })
 
 test('custom captain and substitute match catalogue players in either direction', () => {

@@ -162,7 +162,7 @@ iPhone and Android phone in addition to the automated Chromium/WebKit tests.
 Edit the player catalogue in `src/data/players.ts` and formation slots in
 `src/utils/squadRules.ts`. Preserve existing IDs so saved links and historical
 predictions still resolve. Run `npm run catalog:sync` after changing a player
-ID, normalized name, position or formation slot. Commit the generated migration
+ID, normalized name, position, subposition, pool tier or formation slot. Commit the generated migration
 alongside the source changes. The generator leaves existing migrations intact.
 The production build checks for drift and fails if a migration is missing.
 
@@ -171,3 +171,21 @@ Run `npm test` to exercise the generated rules in local PostgreSQL and
 order through the project's Supabase release process. The initial prediction
 catalogue must be installed before the validation trigger. Building the app
 does not apply migrations.
+
+## Generated examples
+
+The admin bot page generates an automatic mix of balanced, youth-focused and
+experienced squads. Age in 2030 influences selection; profiles are illustrative
+fan opinions. The generator requires sensible formation roles, adds reserve
+cover, and stops with a clear message when enabled players cannot provide the
+requested variety. A preview writes nothing. Inspect its squads, regenerate if
+needed, then publish the exact displayed batch.
+
+Apply `20261221023919_prediction_catalog.sql`, followed by
+`20261221024000_bot_previews.sql`, before deploying this workflow. Publishing
+validates the current enabled pool and stores an admin-only receipt. Retrying
+the same preview returns that receipt, including partial failures; changing the
+payload requires a new batch identity. Old receipts do not recreate entries
+that were later deleted. Admin cleanup only removes generated entries with no
+real account ownership. Generated examples remain separate from community
+entries and default pick statistics.

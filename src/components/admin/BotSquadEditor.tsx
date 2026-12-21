@@ -17,6 +17,9 @@ interface BotSquadEditorProps {
   adminSecret?: string
   onSaved: () => void
   onDeleted: () => void
+  mutationBusy: boolean
+  runMutation: (action: () => Promise<void>) => Promise<void>
+  onDirtyChange: (dirty: boolean) => void
 }
 
 export function BotSquadEditor({
@@ -24,6 +27,9 @@ export function BotSquadEditor({
   adminSecret,
   onSaved,
   onDeleted,
+  mutationBusy,
+  runMutation,
+  onDirtyChange,
 }: BotSquadEditorProps) {
   const { isProfileAdmin } = useAuth()
   const initialState = useMemo(
@@ -62,6 +68,7 @@ export function BotSquadEditor({
 
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
+      if (mutationBusy) return
       if (!(e.ctrlKey || e.metaKey)) return
       const target = e.target as HTMLElement
       if (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.tagName === 'SELECT') {
@@ -77,11 +84,31 @@ export function BotSquadEditor({
     }
     window.addEventListener('keydown', onKeyDown)
     return () => window.removeEventListener('keydown', onKeyDown)
-  }, [squad])
+  }, [squad, mutationBusy])
 
   const savedParam = bot.squad_param
   const currentParam = encodeSquadToUrl(squad.state)
   const isDirty = currentParam !== savedParam || botName.trim() !== bot.bot_name
+
+  useEffect(() => {
+    onDirtyChange(isDirty)
+    const beforeUnload = (event: BeforeUnloadEvent) => {
+      if (isDirty) { event.preventDefault(); event.returnValue = '' }
+    }
+    window.addEventListener('beforeunload', beforeUnload)
+    const beforeNavigate = (event: MouseEvent) => {
+      const link = (event.target as Element).closest?.('a[href]')
+      if (isDirty && link && !window.confirm('Discard unsaved changes to this example?')) {
+        event.preventDefault(); event.stopPropagation()
+      }
+    }
+    document.addEventListener('click', beforeNavigate, true)
+    return () => {
+      onDirtyChange(false)
+      window.removeEventListener('beforeunload', beforeUnload)
+      document.removeEventListener('click', beforeNavigate, true)
+    }
+  }, [isDirty, onDirtyChange])
 
   async function handleSave() {
     const trimmedName = botName.trim()
@@ -97,25 +124,19 @@ export function BotSquadEditor({
       return
     }
 
-    setBusy(true)
-    setMessage(null)
-
-    const result = await updateQaBot({
-      id: bot.id,
-      squadParam: currentParam,
-      botName: trimmedName,
-      adminSecret: isProfileAdmin ? undefined : adminSecret,
+    await runMutation(async () => {
+      setBusy(true)
+      setMessage(null)
+      try {
+        const result = await updateQaBot({ id: bot.id, squadParam: currentParam, botName: trimmedName,
+          adminSecret: isProfileAdmin ? undefined : adminSecret })
+        if (!result.ok) throw new Error(result.error ?? 'Failed to save bot.')
+        setMessage({ type: 'success', text: 'Bot squad saved.' })
+        await onSaved()
+      } catch (error) {
+        setMessage({ type: 'error', text: error instanceof Error ? error.message : 'Failed to save bot. Please retry.' })
+      } finally { setBusy(false) }
     })
-
-    setBusy(false)
-
-    if (!result.ok) {
-      setMessage({ type: 'error', text: result.error ?? 'Failed to save bot.' })
-      return
-    }
-
-    setMessage({ type: 'success', text: 'Bot squad saved.' })
-    onSaved()
   }
 
   function handleRevert() {
@@ -129,14 +150,16 @@ export function BotSquadEditor({
 
   async function handleDelete() {
     if (!window.confirm(`Delete bot "${bot.bot_name}"?`)) return
-    setBusy(true)
-    const result = await deleteQaBot(bot.id, isProfileAdmin ? undefined : adminSecret)
-    setBusy(false)
-    if (!result.ok) {
-      setMessage({ type: 'error', text: result.error ?? 'Failed to delete bot.' })
-      return
-    }
-    onDeleted()
+    await runMutation(async () => {
+      setBusy(true)
+      try {
+        const result = await deleteQaBot(bot.id, isProfileAdmin ? undefined : adminSecret)
+        if (!result.ok) throw new Error(result.error ?? 'Failed to delete bot.')
+        await onDeleted()
+      } catch (error) {
+        setMessage({ type: 'error', text: error instanceof Error ? error.message : 'Failed to delete bot. Please retry.' })
+      } finally { setBusy(false) }
+    })
   }
 
   const tabs: { id: MobileTab; label: string }[] = [
@@ -145,7 +168,7 @@ export function BotSquadEditor({
   ]
 
   return (
-    <div className="space-y-4">
+    <fieldset disabled={mutationBusy} inert={mutationBusy} className="min-w-0 space-y-4">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div className="min-w-0 flex-1">
           <label className="block">
@@ -153,6 +176,7 @@ export function BotSquadEditor({
             <input
               type="text"
               value={botName}
+              maxLength={60}
               onChange={(e) => setBotName(e.target.value)}
               className="mt-1 w-full max-w-md rounded-lg border border-slate-200 px-3 py-2 text-sm font-semibold text-england-navy outline-none focus:border-england-red focus:ring-2 focus:ring-england-red/20"
             />
@@ -246,6 +270,6 @@ export function BotSquadEditor({
           <SelectedSquad squad={squad} />
         </div>
       </div>
-    </div>
+    </fieldset>
   )
 }

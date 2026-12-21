@@ -234,6 +234,100 @@ def account_draft_checks(browser):
     print("Account draft save, listing, restore and recovery routing passed")
 
 
+def bot_preview_checks(browser):
+    context = browser.new_context()
+    page = context.new_page()
+    page.set_default_timeout(10000)
+    settings = {"disabled_player_ids": [], "submissions_locked": False,
+                "blog_enabled": True, "stats_page_enabled": True,
+                "youth_u21_enabled": True, "youth_u18_enabled": True}
+    saved = []
+    publish_calls = []
+    fail_list = True
+    fail_publish = True
+    fail_save = True
+    pending_save = []
+
+    def respond(route):
+        nonlocal fail_publish, fail_save
+        endpoint = route.request.url.split('/')[-1].split('?')[0]
+        if endpoint == 'get_contest_settings':
+            route.fulfill(json=settings)
+        elif endpoint == 'check_admin_secret':
+            route.fulfill(json=True)
+        elif endpoint == 'squad_predictions':
+            if fail_list:
+                route.fulfill(status=400, json={"message": "Example list offline"})
+            else:
+                route.fulfill(json=saved)
+        elif endpoint == 'publish_qa_bot_batch':
+            payload = route.request.post_data_json
+            publish_calls.append(payload)
+            if fail_publish:
+                fail_publish = False
+                route.fulfill(status=503, json={"message": "Publishing interrupted"})
+            else:
+                saved[:] = [{"id": str(i), "squad_param": bot['squad_param'], "bot_name": bot['bot_name'],
+                             "is_bot": True, "view_count": 0, "created_at": "2026-12-21T00:00:00Z"}
+                            for i, bot in enumerate(payload['p_bots'])]
+                route.fulfill(json={"created": len(saved), "errors": [], "outcomes":
+                                    [{"index": i, "status": "created", "id": str(i)} for i in range(len(saved))]})
+        elif endpoint == 'update_qa_bot':
+            if fail_save:
+                fail_save = False
+                route.fulfill(status=503, json={"message": "Save interrupted"})
+            else:
+                pending_save.append(route)
+        elif endpoint == 'reference_squad':
+            route.fulfill(json=[])
+        else:
+            route.fulfill(json=[])
+
+    page.route('https://test.invalid/**', respond)
+    page.goto('http://localhost:5194/admin/bots')
+    page.get_by_label('Admin secret', exact=True).fill('test-only')
+    page.get_by_role('button', name='Unlock admin', exact=True).click()
+    page.get_by_text('Could not load examples:', exact=False).wait_for()
+    assert not page.get_by_text('No bots yet.', exact=False).count()
+    fail_list = False
+    page.get_by_role('button', name='Retry loading examples').click()
+    page.get_by_text('No bots yet.', exact=False).wait_for()
+    page.get_by_label('Count', exact=True).fill('3')
+    page.get_by_role('button', name='Generate preview', exact=True).click()
+    preview = page.get_by_role('region', name='Example preview')
+    preview.get_by_text('Preview: 3 examples', exact=True).wait_for()
+    assert not publish_calls
+    assert preview.locator('details').count() == 3
+    summaries = preview.locator('summary').all_text_contents()
+    assert all(any(style in text for text in summaries) for style in ['Balanced', 'Youth-focused', 'Experienced'])
+    preview.locator('summary').first.click()
+    preview.get_by_text('Bench:', exact=False).first.wait_for()
+    preview.get_by_role('button', name='Publish preview', exact=True).click()
+    page.get_by_text('Publishing interrupted', exact=False).wait_for()
+    preview.get_by_role('button', name='Publish preview', exact=True).click()
+    page.get_by_text('Created 3 of 3 examples.', exact=True).wait_for()
+    assert publish_calls[0] == publish_calls[1]
+    assert preview.get_by_role('button', name='Publishing confirmed').is_disabled()
+    names = [bot['bot_name'] for bot in saved]
+    page.get_by_role('button', name=names[0], exact=False).click()
+    name = page.get_by_role('textbox', name='Display name')
+    name.fill('Unsaved example name')
+    page.once('dialog', lambda dialog: dialog.dismiss())
+    page.get_by_role('button', name=names[1], exact=False).click()
+    assert name.input_value() == 'Unsaved example name'
+    page.get_by_role('button', name='Save changes', exact=True).click()
+    page.get_by_text('Save interrupted', exact=True).wait_for()
+    assert page.get_by_role('button', name='Save changes', exact=True).is_enabled()
+    page.get_by_role('button', name='Save changes', exact=True).click()
+    page.wait_for_timeout(100)
+    assert pending_save
+    assert page.get_by_role('button', name='Delete all bots', exact=True).is_disabled()
+    pending_save.pop().fulfill(json=True)
+    page.get_by_text('Bot squad saved.', exact=True).wait_for()
+    context.close()
+    print('Bot preview, publish retry, load/save failures and unsaved-edit protection passed')
+
+
 with sync_playwright() as pw:
     path = None if Path(pw.chromium.executable_path).exists() else shutil.which("chromium")
     browser = pw.chromium.launch(executable_path=path)
@@ -244,4 +338,5 @@ with sync_playwright() as pw:
     profile_checks(browser)
     statistics_checks(browser)
     account_draft_checks(browser)
+    bot_preview_checks(browser)
     browser.close()

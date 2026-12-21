@@ -1,166 +1,168 @@
-import { ENGLAND_PLAYERS as PLAYERS, INELIGIBLE_PLAYER_IDS } from '../data/players'
-import type { Formation, Player, SquadState } from '../types/player'
-import { MAX_SQUAD_SIZE, MIN_GOALKEEPERS } from '../types/player'
-import { createEmptyStartingXI, fitsKeeperRole, FORMATIONS, FORMATION_SLOTS } from '../utils/squadRules'
+import { ENGLAND_PLAYERS, INELIGIBLE_PLAYER_IDS } from '../data/players'
+import type { Formation, PitchSlot, Player, SquadState } from '../types/player'
+import { getAgeIn2030, MAX_SQUAD_SIZE } from '../types/player'
+import { createEmptyStartingXI, FORMATIONS, FORMATION_SLOTS } from '../utils/squadRules'
 import { encodeSquadToUrl } from '../utils/shareSquad'
 
-/** Higher weight = more likely to appear in bot squads. */
+export const BOT_STYLES = ['balanced', 'youth', 'experienced'] as const
+export type BotStyle = typeof BOT_STYLES[number]
+export const BOT_STYLE_LABELS: Record<BotStyle, string> = {
+  balanced: 'Balanced', youth: 'Youth-focused', experienced: 'Experienced',
+}
 const PLAYER_WEIGHTS: Record<string, number> = {
-  'gk-pickford': 5,
-  'gk-trafford': 4,
-  'gk-ramsdale': 3,
-  'def-guehi': 5,
-  'def-stones': 4,
-  'def-livramento': 4,
-  'def-alexander-arnold': 4,
-  'def-white': 3,
-  'def-shaw': 3,
-  'def-colwill': 3,
-  'mid-bellingham': 6,
-  'mid-rice': 5,
-  'mid-foden': 5,
-  'mid-palmer': 5,
-  'mid-mainoo': 4,
-  'mid-eze': 4,
-  'fwd-saka': 6,
-  'fwd-kane': 5,
-  'fwd-watkins': 4,
-  'fwd-gordon': 4,
-  'fwd-bowen': 3,
+  'gk-pickford': 5, 'gk-trafford': 4, 'gk-ramsdale': 3,
+  'def-guehi': 5, 'def-stones': 4, 'def-livramento': 4, 'def-alexander-arnold': 4,
+  'def-white': 3, 'def-shaw': 3, 'def-colwill': 3,
+  'mid-bellingham': 6, 'mid-rice': 5, 'mid-foden': 5, 'mid-palmer': 5,
+  'mid-mainoo': 4, 'mid-eze': 4,
+  'fwd-saka': 6, 'fwd-kane': 5, 'fwd-watkins': 4, 'fwd-gordon': 4, 'fwd-bowen': 3,
 }
-
-const FORMATION_WEIGHTS: Record<Formation, number> = {
-  '3-4-3': 2,
-  '3-4-2-1': 1,
-  '3-5-2': 2,
-  '4-4-2': 1,
-  '4-5-1': 1,
-  '4-3-3': 4,
-  '4-2-3-1': 3,
-  '4-1-4-1': 1,
-  '4-3-1-2': 1,
-  '5-4-1': 1,
-  '5-3-2': 2,
-  '5-2-3': 1,
-}
-
+const FORMATION_WEIGHTS: Partial<Record<Formation, number>> = { '4-3-3': 4, '4-2-3-1': 3, '3-4-3': 2, '3-5-2': 2 }
 const CAPTAIN_WEIGHTS: Record<string, number> = {
-  'mid-bellingham': 5,
-  'fwd-kane': 4,
-  'mid-rice': 3,
-  'fwd-saka': 3,
-  'mid-foden': 2,
-  'def-guehi': 2,
+  'mid-bellingham': 5, 'fwd-kane': 4, 'mid-rice': 3, 'fwd-saka': 3, 'mid-foden': 2, 'def-guehi': 2,
+}
+type Random = () => number
+
+/** Reproducible simulation randomness; never used for authentication or batch identity. */
+export function seededRandom(seed: string): Random {
+  let value = 2166136261
+  for (const char of seed) value = Math.imul(value ^ char.charCodeAt(0), 16777619)
+  return () => {
+    value += 0x6d2b79f5
+    let n = Math.imul(value ^ (value >>> 15), 1 | value)
+    n ^= n + Math.imul(n ^ (n >>> 7), 61 | n)
+    return ((n ^ (n >>> 14)) >>> 0) / 4294967296
+  }
 }
 
-function randInt(min: number, max: number): number {
-  return min + Math.floor(Math.random() * (max - min + 1))
-}
-
-function weightedPick<T extends { id: string }>(items: T[], weightFor: (item: T) => number): T | null {
-  if (items.length === 0) return null
-  const weights = items.map((item) => Math.max(1, weightFor(item)))
-  const total = weights.reduce((sum, w) => sum + w, 0)
-  let roll = Math.random() * total
+function pick<T>(items: T[], weight: (item: T) => number, random: Random): T {
+  if (!items.length) throw new Error('No eligible players available')
+  const weights = items.map(item => Math.max(0.001, weight(item)))
+  let roll = random() * weights.reduce((sum, n) => sum + n, 0)
   for (let i = 0; i < items.length; i++) {
     roll -= weights[i]
-    if (roll <= 0) return items[i]
+    if (roll < 0) return items[i]
   }
   return items[items.length - 1]
 }
 
-function pickFormation(): Formation {
-  const entries = FORMATIONS.flatMap((f) => Array.from({ length: FORMATION_WEIGHTS[f] }, () => f))
-  return entries[randInt(0, entries.length - 1)]
+function eligiblePool(pool: Player[]): Player[] {
+  return [...new Map(pool.filter(p => !p.isCustom && !INELIGIBLE_PLAYER_IDS.some(id => id === p.id)).map(p => [p.id, p])).values()]
+    .sort((a, b) => a.id.localeCompare(b.id))
 }
 
-function pickSquadComposition(): Record<'GK' | 'DEF' | 'MID' | 'FWD', number> {
-  const defCount = randInt(8, 10)
-  const midCount = randInt(7, 9)
-  const fwdCount = MAX_SQUAD_SIZE - MIN_GOALKEEPERS - defCount - midCount
-  return { GK: MIN_GOALKEEPERS, DEF: defCount, MID: midCount, FWD: fwdCount }
-}
-
-function pickPlayersForPosition(
-  position: 'GK' | 'DEF' | 'MID' | 'FWD',
-  count: number,
-  used: Set<string>,
-  allPlayers: Player[],
-): string[] {
-  const pool = allPlayers.filter((p) => p.position === position && !used.has(p.id))
-  const picked: string[] = []
-
-  for (let i = 0; i < count; i++) {
-    const available = pool.filter((p) => !picked.includes(p.id))
-    const choice = weightedPick(available, (p) => PLAYER_WEIGHTS[p.id] ?? 1)
-    if (!choice) break
-    picked.push(choice.id)
+/** Matching avoids consuming the only player who can fill a later role. */
+function canFill(slots: PitchSlot[], pool: Player[]): boolean {
+  const occupied = new Map<string, number>()
+  function assign(index: number, visited: Set<string>): boolean {
+    for (const player of pool) {
+      if (visited.has(player.id) || !slots[index].subPositions.includes(player.subPosition)) continue
+      visited.add(player.id)
+      const previous = occupied.get(player.id)
+      if (previous === undefined || assign(previous, visited)) {
+        occupied.set(player.id, index)
+        return true
+      }
+    }
+    return false
   }
-
-  return picked
+  return slots.every((_, index) => assign(index, new Set()))
 }
 
-function pickCaptain(xiIds: string[], allPlayers: Player[]): string | null {
-  const xiPlayers = xiIds
-    .map((id) => allPlayers.find((p) => p.id === id))
-    .filter((p): p is Player => Boolean(p))
-  const captain = weightedPick(xiPlayers, (p) => CAPTAIN_WEIGHTS[p.id] ?? 1)
-  return captain?.id ?? xiIds[0] ?? null
+export function getBotPoolReadiness(input: Player[]): { formations: Formation[]; error: string | null } {
+  const pool = eligiblePool(input)
+  if (pool.filter(p => p.position === 'GK').length < 3) return { formations: [], error: 'Enable at least 3 eligible goalkeepers.' }
+  if (pool.filter(p => p.position !== 'GK').length < 23) return { formations: [], error: 'Enable at least 23 eligible outfield players.' }
+  const formations = FORMATIONS.filter(f => canFill(FORMATION_SLOTS[f], pool))
+  return { formations, error: formations.length ? null : 'No formation has complete position coverage. Enable centre-backs, left and right wide players, central midfielders, and strikers.' }
 }
 
 export function canGenerateBotSquad(pool: Player[]): boolean {
-  const keepers = pool.filter(player => player.position === 'GK').length
-  return keepers >= MIN_GOALKEEPERS && pool.length - keepers >= MAX_SQUAD_SIZE - MIN_GOALKEEPERS
+  return !getBotPoolReadiness(pool).error
 }
 
-/** Build a random but realistic complete squad for a QA bot. */
-export function generateBotSquadState(pool: Player[] = PLAYERS): SquadState {
-  pool = pool.filter(player => !INELIGIBLE_PLAYER_IDS.some(id => id === player.id))
-  if (!canGenerateBotSquad(pool)) throw new Error('Enable at least 3 goalkeepers and 23 outfield players')
-  const formation = pickFormation()
-  const composition = pickSquadComposition()
-  const used = new Set<string>()
-  // Choose the XI before filling the bench so the best fits are still available.
+function playerWeight(player: Player, style: BotStyle): number {
+  const [peak, spread, familiarity] = style === 'youth' ? [24, 8, 0.4] : style === 'experienced' ? [31, 10, 1.1] : [27, 9, 0.8]
+  const ageFactor = Math.max(0.03, Math.exp(-(((getAgeIn2030(player.birthYear) - peak) / spread) ** 2)))
+  return (PLAYER_WEIGHTS[player.id] ?? 1) ** familiarity * ageFactor
+}
+
+export function generateBotSquadState(input: Player[] = ENGLAND_PLAYERS, options: {
+  style?: BotStyle; seed?: string; formation?: Formation; random?: Random
+} = {}): SquadState {
+  const pool = eligiblePool(input)
+  const readiness = getBotPoolReadiness(pool)
+  if (readiness.error) throw new Error(readiness.error)
+  const random = options.random ?? (options.seed !== undefined ? seededRandom(options.seed) : Math.random)
+  const style = options.style ?? 'balanced'
+  const formation = options.formation ?? pick(readiness.formations, f => FORMATION_WEIGHTS[f] ?? 1, random)
+  if (!readiness.formations.includes(formation)) throw new Error('The enabled pool cannot sensibly fill ' + formation + '.')
+  const remainingSlots = [...FORMATION_SLOTS[formation]].sort((a, b) =>
+    pool.filter(p => a.subPositions.includes(p.subPosition)).length - pool.filter(p => b.subPositions.includes(p.subPosition)).length)
   const startingXI = createEmptyStartingXI(formation)
-  const slots = [...FORMATION_SLOTS[formation]].sort((a, b) => a.subPositions.length - b.subPositions.length)
-  for (const slot of slots) {
-    const eligible = pool.filter(p => !used.has(p.id) && fitsKeeperRole(slot.id, p))
-    const matches = eligible.filter(p => slot.subPositions.includes(p.subPosition))
-    const choice = weightedPick(matches.length ? matches : eligible, p => PLAYER_WEIGHTS[p.id] ?? 1)
-    if (!choice) throw new Error('Insufficient eligible players for the starting XI')
-    used.add(choice.id)
+  const used = new Set<string>()
+  while (remainingSlots.length) {
+    const slot = remainingSlots.shift()!
+    const candidates = pool.filter(p => !used.has(p.id) && slot.subPositions.includes(p.subPosition) &&
+      canFill(remainingSlots, pool.filter(other => !used.has(other.id) && other.id !== p.id)))
+    const choice = pick(candidates, p => playerWeight(p, style), random)
     startingXI[slot.id] = choice.id
-    composition[choice.position]--
-  }
-  const selectedIds = [...used]
-
-  for (const position of ['GK', 'DEF', 'MID', 'FWD'] as const) {
-    const ids = pickPlayersForPosition(position, Math.min(composition[position], MAX_SQUAD_SIZE - selectedIds.length), used, pool)
-    for (const id of ids) {
-      selectedIds.push(id)
-      used.add(id)
-    }
-  }
-
-  while (selectedIds.length < MAX_SQUAD_SIZE) {
-    const remaining = pool.filter(p => p.position !== 'GK' && !used.has(p.id))
-    const choice = weightedPick(remaining, (p) => PLAYER_WEIGHTS[p.id] ?? 1)
-    if (!choice) throw new Error('Insufficient outfield players')
-    selectedIds.push(choice.id)
     used.add(choice.id)
   }
-
-  const xiIds = Object.values(startingXI).filter((id): id is string => Boolean(id))
-  const captainId = pickCaptain(xiIds, pool)
-
-  return {
-    formation,
-    selectedIds,
-    startingXI,
-    captainId,
+  const starters = new Set(used)
+  // Two reserve keepers, followed by cover for each distinct outfield role.
+  while (pool.filter(p => used.has(p.id) && p.position === 'GK').length < 3) {
+    used.add(pick(pool.filter(p => p.position === 'GK' && !used.has(p.id)), p => playerWeight(p, style), random).id)
   }
+  const roles = [...new Map(FORMATION_SLOTS[formation].filter(s => s.id !== 'gk').map(s => [[...s.subPositions].sort().join(','), s])).values()]
+  for (const role of roles) {
+    if (pool.some(p => used.has(p.id) && !starters.has(p.id) && role.subPositions.includes(p.subPosition))) continue
+    const candidates = pool.filter(p => !used.has(p.id) && role.subPositions.includes(p.subPosition))
+    if (candidates.length && used.size < MAX_SQUAD_SIZE) used.add(pick(candidates, p => playerWeight(p, style), random).id)
+  }
+  const targets = { DEF: 8 + Math.floor(random() * 2), MID: 7 + Math.floor(random() * 2), FWD: 0 }
+  targets.FWD = 23 - targets.DEF - targets.MID
+  while (used.size < MAX_SQUAD_SIZE) {
+    const selected = pool.filter(p => used.has(p.id))
+    const remaining = pool.filter(p => p.position !== 'GK' && !used.has(p.id))
+    const needed = remaining.filter(p => selected.filter(s => s.position === p.position).length < targets[p.position as keyof typeof targets])
+    const choice = pick(needed.length ? needed : remaining, p => playerWeight(p, style), random)
+    used.add(choice.id)
+  }
+  const xiPlayers = pool.filter(p => starters.has(p.id))
+  const captain = pick(xiPlayers, p => (CAPTAIN_WEIGHTS[p.id] ?? 1) * (getAgeIn2030(p.birthYear) >= 26 ? 1.5 : 1), random)
+  return { formation, selectedIds: [...used], startingXI, captainId: captain.id }
 }
 
-export function generateBotSquadParam(pool: Player[] = PLAYERS): string {
+export function generateBotSquadParam(pool: Player[] = ENGLAND_PLAYERS): string {
   return encodeSquadToUrl(generateBotSquadState(pool))
+}
+
+export type BotCandidate = { style: BotStyle; state: SquadState; squadParam: string; averageAge: number }
+export function generateBotBatch(pool: Player[], count: number, seed: string): { candidates: BotCandidate[]; warnings: string[] } {
+  if (!Number.isInteger(count) || count < 1 || count > 50) throw new Error('Choose a whole number from 1 to 50.')
+  const readiness = getBotPoolReadiness(pool)
+  if (readiness.error) throw new Error(readiness.error)
+  const candidates: BotCandidate[] = []
+  const selections = new Set<string>()
+  const random = seededRandom(seed)
+  const offset = Math.floor(random() * BOT_STYLES.length)
+  for (let index = 0; index < count; index++) {
+    const style = BOT_STYLES[(index + offset) % BOT_STYLES.length]
+    let accepted: SquadState | null = null
+    for (let attempt = 0; attempt < 60; attempt++) {
+      const state = generateBotSquadState(pool, { style, random })
+      const selection = [...state.selectedIds].sort().join(',')
+      if (selections.has(selection)) continue
+      const tooSimilar = candidates.some(c => state.selectedIds.filter(id => !c.state.selectedIds.includes(id)).length < 3)
+      if (tooSimilar && attempt < 40) continue
+      accepted = state
+      selections.add(selection)
+      break
+    }
+    if (!accepted) break
+    const averageAge = accepted.selectedIds.reduce((sum, id) => sum + getAgeIn2030(pool.find(p => p.id === id)!.birthYear), 0) / MAX_SQUAD_SIZE
+    candidates.push({ style, state: accepted, squadParam: encodeSquadToUrl(accepted), averageAge })
+  }
+  return { candidates, warnings: candidates.length < count ? ['Generated ' + candidates.length + ' of ' + count + ' distinct squads. Enable more players or request fewer examples.'] : [] }
 }
