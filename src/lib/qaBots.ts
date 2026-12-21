@@ -1,4 +1,4 @@
-import { canGenerateBotSquad, generateBotSquadParam } from './generateBotSquad'
+import { generateBotBatch, type BotCandidate } from './generateBotSquad'
 import { filterPlayersBySettings } from './playerPool'
 import { pickUniqueQaPersonas } from './qaDisplayNames'
 import { fetchContestSettings } from './admin'
@@ -7,12 +7,19 @@ import { getSupabase, type QaBotRow } from './supabase'
 export type SeedQaBotsResult = {
   created: number
   errors: string[]
-  bots: { displayName: string; squadParam: string }[]
+  outcomes: { index: number; status: 'created' | 'duplicate' | 'invalid'; id?: string; error?: string }[]
+}
+
+export type BotPreview = {
+  batchId: string
+  poolIds: string[]
+  candidates: (BotCandidate & { displayName: string })[]
+  warnings: string[]
 }
 
 export async function fetchQaBots(): Promise<QaBotRow[]> {
   const supabase = getSupabase()
-  if (!supabase) return []
+  if (!supabase) throw new Error('Supabase is not configured.')
 
   const { data, error } = await supabase
     .from('squad_predictions')
@@ -21,15 +28,33 @@ export async function fetchQaBots(): Promise<QaBotRow[]> {
     .order('created_at', { ascending: false })
 
   if (error) {
-    console.error('QA bots fetch failed:', error.message)
-    return []
+    throw new Error(error.message)
   }
 
   return (data ?? []) as QaBotRow[]
 }
 
-export async function seedQaBots(
-  count: number,
+export async function previewQaBots(count: number, existingNames: string[] = []): Promise<BotPreview> {
+  const pool = filterPlayersBySettings(await fetchContestSettings())
+  const batchId = crypto.randomUUID()
+  const { candidates, warnings } = generateBotBatch(pool, count, batchId)
+  const used = new Set(existingNames)
+  const personas = pickUniqueQaPersonas(candidates.length)
+  return {
+    batchId, poolIds: pool.map(p => p.id).sort(), warnings,
+    candidates: candidates.map((candidate, index) => {
+      const base = personas[index].displayName
+      let displayName = base
+      let suffix = 2
+      while (used.has(displayName)) displayName = `${base} ${suffix++}`
+      used.add(displayName)
+      return { ...candidate, displayName }
+    }),
+  }
+}
+
+export async function publishQaBots(
+  preview: BotPreview,
   adminSecret?: string,
 ): Promise<{ ok: boolean; result?: SeedQaBotsResult; error?: string }> {
   const supabase = getSupabase()
@@ -37,40 +62,22 @@ export async function seedQaBots(
     return { ok: false, error: 'Supabase is not configured.' }
   }
 
-  const safeCount = Math.min(50, Math.max(1, count))
-  const personas = pickUniqueQaPersonas(safeCount)
-  const settings = await fetchContestSettings().catch(() => null)
-  if (!settings) return { ok: false, error: 'Could not load player settings. Retry before creating bots.' }
-  const pool = filterPlayersBySettings(settings)
-  if (!canGenerateBotSquad(pool)) {
-    return { ok: false, error: 'Enable at least 3 goalkeepers and 23 outfield players before creating bots.' }
-  }
-  const payload = personas.map((persona) => ({
-    bot_name: persona.displayName,
-    squad_param: generateBotSquadParam(pool),
-  }))
-
-  const { data, error } = await supabase.rpc('seed_qa_bot_squads', {
+  // Keep the exact payload and identity on every retry. The server checks current settings
+  // only on first processing; later retries return its original receipt.
+  const { data, error } = await supabase.rpc('publish_qa_bot_batch', {
     p_admin_secret: adminSecret ?? null,
-    p_bots: payload,
+    p_batch_id: preview.batchId,
+    p_bots: preview.candidates.map(c => ({ bot_name: c.displayName, squad_param: c.squadParam })),
   })
 
   if (error) {
     return { ok: false, error: error.message }
   }
 
-  const result = data as { created: number; errors: string[] }
-  return {
-    ok: true,
-    result: {
-      created: result.created ?? 0,
-      errors: result.errors ?? [],
-      bots: payload.map((b, i) => ({
-        displayName: personas[i].displayName,
-        squadParam: b.squad_param,
-      })),
-    },
+  if (!data || !Array.isArray(data.outcomes) || !Array.isArray(data.errors) || !Number.isInteger(data.created)) {
+    return { ok: false, error: 'Could not confirm publishing. Retry this same preview to check its result.' }
   }
+  return { ok: true, result: data as SeedQaBotsResult }
 }
 
 export async function deleteAllQaBots(
