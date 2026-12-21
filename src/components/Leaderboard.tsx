@@ -84,12 +84,12 @@ export function Leaderboard({ refreshKey = 0 }: { refreshKey?: number }) {
     <ol aria-label="Leaderboard squads" aria-busy={busy} className="mt-4 space-y-3">
       {page?.entries.map(row => {
         const state = decodeSquadFromUrl(row.squad_param)
-        const name = row.submitter_name ?? row.bot_name ?? 'Fan prediction'
+        const name = row.display_name ?? 'Fan prediction'
         return <li key={row.id} data-prediction-id={row.id} className="rounded-lg border border-slate-200 bg-slate-50 p-3">
           <div className="flex items-start gap-3">
             <div className="min-w-0 flex-1">
               <h3 className="break-words text-base font-bold text-england-navy">{name}</h3>
-              {row.bot_country_code && <div className="mt-1 text-xs text-slate-600"><CountryLabel code={row.bot_country_code} /></div>}
+              {row.country_code && <div className="mt-1 text-xs text-slate-600"><CountryLabel code={row.country_code} /></div>}
               {state && <p className="mt-1 text-xs text-slate-500">{formatSquadSummaryLine(state)}</p>}
               <p className="mt-1 text-xs text-slate-500">Posted {new Date(row.created_at).toLocaleDateString()}</p>
             </div>

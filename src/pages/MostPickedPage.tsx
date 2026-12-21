@@ -9,16 +9,15 @@ import {
 } from '../components/PickStatsTable'
 import { useAuth } from '../contexts/AuthContext'
 import { useSiteFeatures } from '../contexts/SiteFeaturesContext'
-import { fetchPickStats } from '../lib/pickStats'
+import { fetchPublicPickStats, type PublicPickStats } from '../lib/pickStats'
 import { isSupabaseConfigured } from '../lib/supabase'
-import type { PickAggregationResult } from '../utils/aggregatePicks'
 
 export function MostPickedPage() {
   const { isAdmin } = useAuth()
   const { settings: siteSettings, loading: settingsLoading } = useSiteFeatures()
   const statsDisabled = !siteSettings.stats_page_enabled && !isAdmin
   const configured = isSupabaseConfigured()
-  const [stats, setStats] = useState<PickAggregationResult | null>(null)
+  const [stats, setStats] = useState<PublicPickStats | null>(null)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
 
@@ -32,7 +31,7 @@ export function MostPickedPage() {
     setLoading(true)
     setError(null)
     try {
-      const result = await fetchPickStats({ includeBots: true })
+      const result = await fetchPublicPickStats()
       if (request === latest.current) setStats(result)
     } catch {
       if (request !== latest.current) return
