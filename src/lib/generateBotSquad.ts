@@ -139,8 +139,9 @@ export function generateBotSquadParam(pool: Player[] = ENGLAND_PLAYERS): string 
 }
 
 export type BotCandidate = { style: BotStyle; state: SquadState; squadParam: string; averageAge: number }
-export function generateBotBatch(pool: Player[], count: number, seed: string): { candidates: BotCandidate[]; warnings: string[] } {
-  if (!Number.isInteger(count) || count < 1 || count > 50) throw new Error('Choose a whole number from 1 to 50.')
+export function generateBotBatch(pool: Player[], count: number, seed: string, options: { library?: boolean } = {}): { candidates: BotCandidate[]; warnings: string[] } {
+  const maximum = options.library ? 150 : 50
+  if (!Number.isInteger(count) || count < 1 || count > maximum) throw new Error('Choose a whole number from 1 to ' + maximum + '.')
   const readiness = getBotPoolReadiness(pool)
   if (readiness.error) throw new Error(readiness.error)
   const candidates: BotCandidate[] = []

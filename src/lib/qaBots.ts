@@ -3,6 +3,7 @@ import { filterPlayersBySettings } from './playerPool'
 import { pickUniqueQaPersonas } from './qaDisplayNames'
 import { fetchContestSettings } from './admin'
 import { getSupabase, type QaBotRow } from './supabase'
+import type { ExampleCountry } from './exampleTypes'
 
 export type SeedQaBotsResult = {
   created: number
@@ -13,7 +14,7 @@ export type SeedQaBotsResult = {
 export type BotPreview = {
   batchId: string
   poolIds: string[]
-  candidates: (BotCandidate & { displayName: string })[]
+  candidates: (BotCandidate & { displayName: string; countryCode: ExampleCountry })[]
   warnings: string[]
 }
 
@@ -23,7 +24,7 @@ export async function fetchQaBots(): Promise<QaBotRow[]> {
 
   const { data, error } = await supabase
     .from('squad_predictions')
-    .select('id, squad_param, view_count, created_at, is_bot, bot_name')
+    .select('id, squad_param, view_count, created_at, is_bot, bot_name, bot_style, bot_country_code, bot_formation')
     .eq('is_bot', true)
     .order('created_at', { ascending: false })
 
@@ -48,7 +49,7 @@ export async function previewQaBots(count: number, existingNames: string[] = [])
       let suffix = 2
       while (used.has(displayName)) displayName = `${base} ${suffix++}`
       used.add(displayName)
-      return { ...candidate, displayName }
+      return { ...candidate, displayName, countryCode: personas[index].countryCode }
     }),
   }
 }
@@ -67,7 +68,8 @@ export async function publishQaBots(
   const { data, error } = await supabase.rpc('publish_qa_bot_batch', {
     p_admin_secret: adminSecret ?? null,
     p_batch_id: preview.batchId,
-    p_bots: preview.candidates.map(c => ({ bot_name: c.displayName, squad_param: c.squadParam })),
+    p_bots: preview.candidates.map(c => ({ bot_name: c.displayName, squad_param: c.squadParam,
+      bot_style: c.style, bot_country_code: c.countryCode })),
   })
 
   if (error) {

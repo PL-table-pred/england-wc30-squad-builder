@@ -23,7 +23,6 @@ export function Leaderboard({ refreshKey = 0 }: LeaderboardProps) {
   const [reference, setReference] = useState<ReferenceSquadRow | null>(null)
   const [loading, setLoading] = useState(true)
   const [failed, setFailed] = useState(false)
-  const [examples, setExamples] = useState(false)
   const configured = isSupabaseConfigured()
 
   const latest = useRef(0)
@@ -36,7 +35,7 @@ export function Leaderboard({ refreshKey = 0 }: LeaderboardProps) {
     setLoading(true)
     setFailed(false)
     try {
-      const result = await fetchLeaderboard(15, examples)
+      const result = await fetchLeaderboard(15, false)
       if (request !== latest.current) return
       setEntries(result.entries)
       setReference(result.reference)
@@ -47,7 +46,7 @@ export function Leaderboard({ refreshKey = 0 }: LeaderboardProps) {
     } finally {
       if (request === latest.current) setLoading(false)
     }
-  }, [configured, examples])
+  }, [configured])
 
   useEffect(() => {
     void load()
@@ -99,7 +98,7 @@ export function Leaderboard({ refreshKey = 0 }: LeaderboardProps) {
       <div className="mt-3 rounded-lg bg-slate-50 px-3 py-2 text-xs text-slate-500">
         10 pts per matching starter · 5 pts per matching bench player · 30 pts for correct captain
       </div>
-      <label className="mt-3 flex items-center gap-2 text-sm"><input type="checkbox" checked={examples} onChange={event => setExamples(event.target.checked)} />Show generated examples instead of community predictions</label>
+      <p className="mt-3 text-sm"><Link to="/examples" className="font-semibold text-england-red underline">Explore generated example squads →</Link></p>
 
       {loading ? (
         <p className="mt-4 text-sm text-slate-400">Loading leaderboard…</p>
@@ -111,7 +110,7 @@ export function Leaderboard({ refreshKey = 0 }: LeaderboardProps) {
         </p>
       ) : entries.length === 0 ? (
         <p className="mt-4 text-sm text-slate-400">
-          {examples ? 'No eligible generated examples available.' : 'No community predictions yet. Build your squad and be the first to post yours!'}
+          No community predictions yet. Build your squad and be the first to post yours!
         </p>
       ) : (
         <ol className="mt-4 space-y-2">

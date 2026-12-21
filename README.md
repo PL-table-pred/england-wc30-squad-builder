@@ -189,3 +189,26 @@ payload requires a new batch identity. Old receipts do not recreate entries
 that were later deleted. Admin cleanup only removes generated entries with no
 real account ownership. Generated examples remain separate from community
 entries and default pick statistics.
+
+## Public example library
+
+`/examples` browses generated squads in stable publication order, with style and
+formation filters and 20 results per page. Filters run before cursor pagination;
+the first page fixes an upper publication bound so new entries do not shift an
+ongoing browse session. Formation is derived from the validated squad. Style
+records the generation profile and stays unchanged after an admin edits a squad.
+Country is a fictional persona attribute. The local SVG flags come from
+flag-icons 7.9.0 under the included MIT license.
+
+Apply `20261221030853_example_library.sql` before deploying this page. The new
+read API uses the caller's existing table permissions and RLS. Publishing keeps
+its admin check and immutable receipts. When a matching example becomes a real
+submission, its generated name, style, country and formation metadata are cleared.
+
+The reviewed 150-example release is in `supabase/seeds/lionxi-examples-v1/`:
+50 per style, 135 UK personas, 5 Bulgarian personas, and one each from 10 other
+countries. Run `node scripts/example-library.mjs` to verify it. Each of the three
+50-entry chunks has a permanent batch UUID in `manifest.json`; resume by replaying
+the exact payload and UUID through `publish_qa_bot_batch`, never by regenerating
+an uncertain chunk. `--write` is only for preparing a new, unpublished manifest
+and refuses to overwrite an existing one. The script does not contact production.

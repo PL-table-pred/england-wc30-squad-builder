@@ -1,5 +1,7 @@
 import { createClient, type SupabaseClient } from '@supabase/supabase-js'
 import type { SquadScoreBreakdown } from '../utils/squadScore'
+import type { BotStyle } from './generateBotSquad'
+import type { ExampleCountry } from './exampleTypes'
 
 const url = import.meta.env.VITE_SUPABASE_URL
 const anonKey = import.meta.env.VITE_SUPABASE_ANON_KEY
@@ -36,6 +38,9 @@ export interface SquadPredictionRow {
 export interface QaBotRow extends SquadPredictionRow {
   is_bot: true
   bot_name: string
+  bot_style?: BotStyle | null
+  bot_country_code?: ExampleCountry | null
+  bot_formation?: string | null
 }
 
 export interface ReferenceSquadRow {
