@@ -76,14 +76,14 @@ export function Leaderboard({ refreshKey = 0 }: { refreshKey?: number }) {
       </> : <p>Newest squads first. Scoring will begin once a benchmark is published.</p>}
     </div>}
     <div className="mt-4 flex flex-wrap gap-4">
-      <div className="flex min-w-0 flex-1 flex-col gap-1 text-sm font-semibold text-england-navy">
+      <div className="flex min-w-40 flex-1 flex-col gap-1 text-sm font-semibold text-england-navy">
         <label htmlFor="leaderboard-style">Selection style</label>
         <select id="leaderboard-style" className="min-w-40 rounded-lg border border-slate-300 bg-white p-2" value={style ?? ''} onChange={event => filter('style', event.target.value)}>
           <option value="">All styles</option>
           {BOT_STYLES.map(value => <option key={value} value={value}>{BOT_STYLE_LABELS[value]}</option>)}
         </select>
       </div>
-      <div className="flex min-w-0 flex-1 flex-col gap-1 text-sm font-semibold text-england-navy">
+      <div className="flex min-w-40 flex-1 flex-col gap-1 text-sm font-semibold text-england-navy">
         <label htmlFor="leaderboard-formation">Formation</label>
         <select id="leaderboard-formation" className="min-w-40 rounded-lg border border-slate-300 bg-white p-2" value={formation ?? ''} onChange={event => filter('formation', event.target.value)}>
           <option value="">All formations</option>

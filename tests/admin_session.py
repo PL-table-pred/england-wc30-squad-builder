@@ -448,7 +448,7 @@ def leaderboard_checks(browser):
     assert page.get_by_label('Overall rank 40', exact=True).is_visible()
     for width in [390,320]:
         page.set_viewport_size({"width": width, "height": 844})
-        assert page.evaluate('document.documentElement.scrollWidth <= window.innerWidth')
+        assert page.evaluate('document.documentElement.scrollWidth <= window.innerWidth'), page.evaluate('Array.from(document.querySelectorAll("main *")).filter(e => e.getBoundingClientRect().right > window.innerWidth).map(e => ({tag:e.tagName, text:e.textContent.slice(0,100), width:e.getBoundingClientRect().width}))')
     cards.first.get_by_role('link').click()
     page.get_by_role('button', name='Copy share link', exact=True).wait_for()
     assert page.get_by_role('button', name='Copy share link', exact=True).is_enabled()
