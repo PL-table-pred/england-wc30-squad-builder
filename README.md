@@ -193,11 +193,12 @@ statistics and authenticated account ownership stay separate.
 ## Leaderboard browsing
 
 `/leaderboard` browses eligible real submissions and persona squads together,
-with style and formation filters and 20 results per page. `/examples` redirects
+with a formation filter and 20 results per page. `/examples` redirects
 permanently to `/leaderboard`, preserving query filters. Entries use existing
 scores when a benchmark is set; otherwise they appear newest first with no score
 or numerical rank. Filters run before cursor pagination; ranks remain overall
-ranks. All styles includes real submissions, whose style is unspecified.
+ranks. Legacy style query parameters are ignored by public browsing. Selection
+styles remain internal generation metadata and are available in admin previews.
 The first page fixes an upper publication bound so new entries do not shift an
 ongoing browse session. Formation is derived from the validated squad. Style
 records the generation profile and stays unchanged after an admin edits a squad.

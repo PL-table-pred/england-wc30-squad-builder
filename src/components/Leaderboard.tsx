@@ -6,15 +6,12 @@ import { formatSquadSummaryLine } from '../lib/customPlayers'
 import { formatScoreBreakdown } from '../utils/squadScore'
 import { fetchLeaderboardPage, type LeaderboardPageResult } from '../lib/leaderboardPage'
 import { isSupabaseConfigured } from '../lib/supabase'
-import { BOT_STYLES, BOT_STYLE_LABELS, type BotStyle } from '../lib/generateBotSquad'
 import { FORMATIONS, isFormation } from '../utils/squadRules'
 import { CountryLabel } from './CountryLabel'
 
 export function Leaderboard({ refreshKey = 0 }: { refreshKey?: number }) {
   const { settings, loading: checking, failed: settingsFailed } = useSiteFeatures()
   const [params, setParams] = useSearchParams()
-  const rawStyle = params.get('style')
-  const style = BOT_STYLES.includes(rawStyle as BotStyle) ? rawStyle as BotStyle : undefined
   const rawFormation = params.get('formation')
   const formation = rawFormation && isFormation(rawFormation) ? rawFormation : undefined
   const [page, setPage] = useState<LeaderboardPageResult | null>(null)
@@ -30,13 +27,13 @@ export function Leaderboard({ refreshKey = 0 }: { refreshKey?: number }) {
     pending.current = false
     setPage(null); setBusy(configured); setError(null)
     if (!configured) return
-    void fetchLeaderboardPage({ style, formation }).then(result => {
+    void fetchLeaderboardPage({ formation }).then(result => {
       if (request === latest.current && !('reset' in result)) setPage(result)
     }).catch(() => {
       if (request === latest.current) setError('Could not load the leaderboard. Please retry.')
     }).finally(() => { if (request === latest.current) setBusy(false) })
     return () => { latest.current++ }
-  }, [configured, style, formation, refresh, refreshKey])
+  }, [configured, formation, refresh, refreshKey])
 
   async function loadMore() {
     if (busy || pending.current || !page?.nextCursor) return
@@ -44,7 +41,7 @@ export function Leaderboard({ refreshKey = 0 }: { refreshKey?: number }) {
     const request = ++latest.current
     setBusy(true); setError(null)
     try {
-      const result = await fetchLeaderboardPage({ style, formation, after: page.nextCursor,
+      const result = await fetchLeaderboardPage({ formation, after: page.nextCursor,
         snapshot: page.snapshot, referenceVersion: page.referenceVersion })
       if (request !== latest.current) return
       if ('reset' in result) { setRefresh(value => value + 1); return }
@@ -55,6 +52,7 @@ export function Leaderboard({ refreshKey = 0 }: { refreshKey?: number }) {
   }
   function filter(key: string, value: string) {
     const next = new URLSearchParams(params)
+    next.delete('style')
     if (value) next.set(key, value); else next.delete(key)
     setParams(next)
   }
@@ -77,13 +75,6 @@ export function Leaderboard({ refreshKey = 0 }: { refreshKey?: number }) {
     </div>}
     <div className="mt-4 flex flex-wrap gap-4">
       <div className="flex min-w-40 flex-1 flex-col gap-1 text-sm font-semibold text-england-navy">
-        <label htmlFor="leaderboard-style">Selection style</label>
-        <select id="leaderboard-style" className="min-w-40 rounded-lg border border-slate-300 bg-white p-2" value={style ?? ''} onChange={event => filter('style', event.target.value)}>
-          <option value="">All styles</option>
-          {BOT_STYLES.map(value => <option key={value} value={value}>{BOT_STYLE_LABELS[value]}</option>)}
-        </select>
-      </div>
-      <div className="flex min-w-40 flex-1 flex-col gap-1 text-sm font-semibold text-england-navy">
         <label htmlFor="leaderboard-formation">Formation</label>
         <select id="leaderboard-formation" className="min-w-40 rounded-lg border border-slate-300 bg-white p-2" value={formation ?? ''} onChange={event => filter('formation', event.target.value)}>
           <option value="">All formations</option>
@@ -95,7 +86,7 @@ export function Leaderboard({ refreshKey = 0 }: { refreshKey?: number }) {
     {error && <div role="alert" className="mt-3 rounded-lg bg-rose-50 p-3 text-sm text-rose-800">{error}{' '}
       <button disabled={busy} className="font-semibold underline" onClick={() => page ? void loadMore() : setRefresh(value => value + 1)}>Retry leaderboard</button>
     </div>}
-    {page?.total === 0 && <p className="mt-4 text-sm text-slate-500">No squads match these filters. Try another style or formation.</p>}
+    {page?.total === 0 && <p className="mt-4 text-sm text-slate-500">No squads match this formation. Try another formation.</p>}
     <ol aria-label="Leaderboard squads" aria-busy={busy} className="mt-4 space-y-3">
       {page?.entries.map(row => {
         const state = decodeSquadFromUrl(row.squad_param)
@@ -106,7 +97,7 @@ export function Leaderboard({ refreshKey = 0 }: { refreshKey?: number }) {
             <div className="min-w-0 flex-1">
               <h3 className="break-words text-base font-bold text-england-navy">{name}</h3>
               {row.bot_country_code && <div className="mt-1 text-xs text-slate-600"><CountryLabel code={row.bot_country_code} /></div>}
-              <p className="mt-2 text-sm font-semibold text-slate-700">{row.formation}{row.bot_style ? ' · ' + BOT_STYLE_LABELS[row.bot_style] : ''}</p>
+              <p className="mt-2 text-sm font-semibold text-slate-700">{row.formation}</p>
               {state && <p className="mt-1 text-xs text-slate-500">{formatSquadSummaryLine(state)}</p>}
               <p className="mt-1 text-xs text-slate-500">{row.score ? formatScoreBreakdown(row.score) + ' · ' : ''}Posted {new Date(row.created_at).toLocaleDateString()}</p>
             </div>

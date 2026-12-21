@@ -345,7 +345,7 @@ def leaderboard_checks(browser):
              "rank": None, "total": None, "id": str(i), "example_order": i + 1,
              "formation": json.loads(base64.b64decode(bot['squad_param']))['f']} for i, bot in enumerate(bots)]
     fail_more = True
-    hold_youth = False
+    hold_formation = False
     benchmark = False
     reset_more = False
     pending = []
@@ -376,13 +376,14 @@ def leaderboard_checks(browser):
             route.fulfill(json=settings)
         elif endpoint == 'get_leaderboard_page':
             payload = route.request.post_data_json
+            assert payload['p_style'] is None
             if payload['p_after'] and reset_more:
                 reset_more = False
                 route.fulfill(json={"reset": True})
             elif payload['p_after'] and fail_more:
                 fail_more = False
                 route.fulfill(status=503, json={"message": "Load more unavailable"})
-            elif hold_youth and payload['p_style'] == 'youth' and not payload['p_formation']:
+            elif hold_formation and payload['p_formation'] == '4-3-3':
                 pending.append((route, result(payload)))
             else:
                 route.fulfill(json=result(payload))
@@ -390,7 +391,7 @@ def leaderboard_checks(browser):
             route.fulfill(json=[])
 
     page.route('https://test.invalid/**', respond)
-    page.goto('http://localhost:5194/examples')
+    page.goto('http://localhost:5194/examples?style=youth')
     page.get_by_text('Showing 20 of 173 matching squads', exact=True).wait_for()
     cards = page.locator('[data-prediction-id]')
     assert cards.count() == 20
@@ -411,31 +412,30 @@ def leaderboard_checks(browser):
     assert page.get_by_text('Bulgaria', exact=True).count() == 6
     assert page.get_by_text('Generated example', exact=True).count() == 0
     assert page.get_by_text('Generated squad', exact=True).count() == 0
-    style = page.get_by_label('Selection style', exact=True)
+    assert not page.get_by_label('Selection style', exact=True).count()
+    assert not any(label in page.locator('main').inner_text() for label in ['Balanced', 'Youth-focused', 'Experienced'])
     formation = page.get_by_label('Formation', exact=True)
-    style.select_option('youth')
-    page.get_by_text('Showing 20 of 58 matching squads', exact=True).wait_for()
     formation.select_option('4-3-3')
-    expected = len([row for row in rows if row['bot_style'] == 'youth' and row['formation'] == '4-3-3'])
+    expected = len([row for row in rows if row['formation'] == '4-3-3'])
     page.get_by_text(f'Showing {min(20, expected)} of {expected} matching squads', exact=True).wait_for()
     assert cards.count() == min(20, expected)
-    assert all('Youth-focused' in text and '4-3-3' in text for text in cards.all_text_contents())
+    assert all('4-3-3' in text for text in cards.all_text_contents())
+    assert 'style=' not in page.url
     formation.select_option('')
-    page.get_by_text('Showing 20 of 58 matching squads', exact=True).wait_for()
-    hold_youth = True
-    style.select_option('balanced')
-    page.get_by_text('Showing 20 of 58 matching squads', exact=True).wait_for()
-    style.select_option('youth')
+    page.get_by_text('Showing 20 of 173 matching squads', exact=True).wait_for()
+    hold_formation = True
+    formation.select_option('4-3-3')
     page.get_by_text('Loading leaderboard…', exact=True).wait_for()
-    style.select_option('experienced')
-    page.get_by_text('Showing 20 of 57 matching squads', exact=True).wait_for()
+    formation.select_option('4-2-3-1')
+    expected = len([row for row in rows if row['formation'] == '4-2-3-1'])
+    page.get_by_text(f'Showing {min(20, expected)} of {expected} matching squads', exact=True).wait_for()
     assert pending
     for route, data in pending:
         route.fulfill(json=data)
     page.wait_for_timeout(100)
-    assert all('Experienced' in text for text in cards.all_text_contents())
-    hold_youth = False
-    style.select_option('')
+    assert all('4-2-3-1' in text for text in cards.all_text_contents())
+    hold_formation = False
+    formation.select_option('')
     page.get_by_text('Showing 20 of 173 matching squads', exact=True).wait_for()
     benchmark = True
     reset_more = True
