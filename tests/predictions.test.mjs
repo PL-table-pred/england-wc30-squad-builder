@@ -241,14 +241,14 @@ test('draft recovery repairs stale IDs, custom roles, duplicate starters and cap
 test('paginated leaderboard distinguishes benchmark resets, unscored pages and malformed scores', async t => {
   const complete = encodeSquadToUrl(ref)
   const row = { id: 'public-id', squad_param: complete, created_at: '2026-12-21T00:00:00Z',
-    submitter_name: null, bot_name: 'Test Fan', bot_style: 'balanced', bot_country_code: 'GB',
+    display_name: 'Test Fan', selection_style: 'balanced', country_code: 'GB',
     formation: ref.formation, rank: null, total: null }
   let response = { reset: false, reference: null, referenceVersion: 'none', snapshot: 1,
     total: 1, entries: [row], nextCursor: null }
   let calls = 0
   t.mock.method(globalThis, 'fetch', async input => {
     calls++
-    assert.ok(new URL(input.url ?? input).pathname.endsWith('/rpc/get_recent_squads'))
+    assert.ok(new URL(input.url ?? input).pathname.endsWith('/rpc/get_public_squads'))
     return Response.json(response)
   })
   const { fetchLeaderboardPage } = await load('lib/leaderboardPage')

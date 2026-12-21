@@ -8,8 +8,8 @@ import { calculateSquadScore, type SquadScoreBreakdown } from '../utils/squadSco
 export interface LeaderboardCursor { id: string; createdAt: string; score: number | null }
 export interface BrowsingEntry {
   id: string; squad_param: string; created_at: string
-  submitter_name: string | null; bot_name: string | null
-  bot_style: BotStyle | null; bot_country_code: ExampleCountry | null
+  display_name: string | null
+  selection_style: BotStyle | null; country_code: ExampleCountry | null
   formation: string; rank: number | null; total: number | null
   score: SquadScoreBreakdown | null
 }
@@ -24,7 +24,7 @@ export async function fetchLeaderboardPage(input: {
 } = {}): Promise<LeaderboardPageResult | { reset: true }> {
   const supabase = getSupabase()
   if (!supabase) throw new Error('Leaderboard unavailable')
-  const { data, error } = await supabase.rpc('get_recent_squads', {
+  const { data, error } = await supabase.rpc('get_public_squads', {
     p_style: input.style ?? null, p_formation: input.formation ?? null,
     p_after: input.after ?? null, p_snapshot: input.snapshot ?? null,
     p_reference_version: input.referenceVersion ?? null, p_limit: 20,
@@ -41,8 +41,9 @@ export async function fetchLeaderboardPage(input: {
   if (data.reference !== null && !reference) return invalid()
   const entries = data.entries.map((row: Omit<BrowsingEntry, 'score'>) => {
     if (!row || typeof row.id !== 'string' || typeof row.created_at !== 'string'
-      || !(row.bot_style === null || BOT_STYLES.includes(row.bot_style))
-      || !(row.bot_country_code === null || isExampleCountry(row.bot_country_code))
+      || !(row.display_name === null || typeof row.display_name === 'string')
+      || !(row.selection_style === null || BOT_STYLES.includes(row.selection_style))
+      || !(row.country_code === null || isExampleCountry(row.country_code))
       || !isFormation(row.formation) || !(row.rank === null || Number.isSafeInteger(row.rank))) return invalid()
     const state = decodeCompletePrediction(row.squad_param)
     if (!state) return invalid()

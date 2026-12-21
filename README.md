@@ -210,7 +210,11 @@ flag-icons 7.9.0 under the included MIT license.
 
 Apply `20261221030853_example_library.sql` followed by
 `20261221035007_leaderboard_browsing.sql` and `20261221192313_recent_squads.sql`
-before deploying this page. Public browsing uses `get_recent_squads`, with existing
+before deploying this page. Apply `20261221204419_public_squad_fields.sql` for the
+visitor-facing `get_public_squads` and `get_public_pick_stats` responses. Public
+squads expose `display_name`, `country_code` and `selection_style`; public statistics
+expose a combined `totalSubmissions`. Stored origin fields and legacy/admin APIs
+remain compatible. Public browsing uses `get_public_squads`, with existing
 table permissions and RLS. Its cursor uses creation time and ID, independently
 of the benchmark. The existing scored API and administrator benchmark remain
 available for future scoring. Publishing keeps

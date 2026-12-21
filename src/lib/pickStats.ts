@@ -16,6 +16,16 @@ interface PickSummary {
   }>
 }
 
+export type PublicPickStats = Omit<PickAggregationResult, 'humanSubmissions' | 'botSubmissions'>
+
+export async function fetchPublicPickStats(): Promise<PublicPickStats> {
+  const supabase = getSupabase()
+  if (!supabase) throw new Error('Statistics unavailable')
+  const { data, error } = await supabase.rpc('get_public_pick_stats')
+  if (error) throw new Error(error.message)
+  return mapPickStats(data, data.totalSubmissions)
+}
+
 export async function fetchPickStats(options?: {
   includeBots?: boolean
 }): Promise<PickAggregationResult> {
@@ -27,6 +37,10 @@ export async function fetchPickStats(options?: {
   const summary = data as PickSummary
   const { humanSubmissions, botSubmissions } = summary
   const totalSubmissions = humanSubmissions + (includeBots ? botSubmissions : 0)
+  return { ...mapPickStats(summary, totalSubmissions), humanSubmissions, botSubmissions }
+}
+
+function mapPickStats(summary: Pick<PickSummary, 'players' | 'formations'>, totalSubmissions: number): PublicPickStats {
   const players = summary.players.map(({ key, label, inSquad, inXI, asCaptain }) => ({
     key, inSquad, inXI, asCaptain, onBench: inSquad - inXI,
     displayName: PLAYERS_BY_ID[key]?.name ?? label?.[0] ?? key,
@@ -37,5 +51,5 @@ export async function fetchPickStats(options?: {
     .map(([formation, count]) => ({ formation, count, share: totalSubmissions ? count / totalSubmissions : 0 }))
     .sort((a, b) => b.count - a.count)
   const topCaptains = players.filter(p => p.asCaptain > 0).sort((a, b) => b.asCaptain - a.asCaptain)
-  return { totalSubmissions, humanSubmissions, botSubmissions, players, formations, topCaptains }
+  return { totalSubmissions, players, formations, topCaptains }
 }

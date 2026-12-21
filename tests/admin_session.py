@@ -157,10 +157,9 @@ def statistics_checks(browser):
     page.set_default_timeout(10000)
 
     def respond(route):
-        if route.request.url.endswith("/get_pick_stats"):
-            assert route.request.post_data_json["p_include_bots"] is True
+        if route.request.url.endswith("/get_public_pick_stats"):
             n = 3
-            route.fulfill(json={"humanSubmissions": 0, "botSubmissions": 3,
+            route.fulfill(json={"totalSubmissions": 3,
                                 "formations": {"4-3-3": n},
                                 "players": [{"key": "gk-pickford", "label": None,
                                              "inSquad": n, "inXI": n, "asCaptain": 1}]})
@@ -354,7 +353,9 @@ def leaderboard_checks(browser):
         filtered = [row for row in rows if (not payload['p_style'] or row['bot_style'] == payload['p_style'])
                     and (not payload['p_formation'] or row['formation'] == payload['p_formation'])]
         remaining = [row for row in filtered if row['example_order'] > (int(payload['p_after']['id']) + 1 if payload['p_after'] else 0)]
-        entries = [dict(row) for row in remaining[:20]]
+        entries = [{k: v for k, v in row.items() if not k.startswith('bot_')} | {
+            'display_name': row['bot_name'], 'country_code': row['bot_country_code'],
+            'selection_style': row['bot_style']} for row in remaining[:20]]
         return {"entries": entries, "total": len(filtered), "snapshot": 173,
                 "reference": None,
                 "referenceVersion": "newest-v1",
@@ -365,7 +366,7 @@ def leaderboard_checks(browser):
         endpoint = route.request.url.split('/')[-1].split('?')[0]
         if endpoint == 'get_contest_settings':
             route.fulfill(json=settings)
-        elif endpoint == 'get_recent_squads':
+        elif endpoint == 'get_public_squads':
             payload = route.request.post_data_json
             assert payload['p_style'] is None
             if payload['p_after'] and reset_more:

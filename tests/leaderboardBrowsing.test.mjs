@@ -73,6 +73,21 @@ test('combined leaderboard pages all 173, preserves scoring, supports no benchma
   assert.deepEqual(chronological.map(r=>r.id),expected.map(r=>r.id))
   const shape=chronological[0].formation
   assert.equal((await recentPage({formation:shape})).total,rows.filter(r=>r.formation===shape).length)
+  let neutral=(await db.query('SELECT get_public_squads() AS data')).rows[0].data
+  const neutralRows=[...neutral.entries],neutralSnapshot=neutral.snapshot
+  while(neutral.nextCursor){neutral=(await db.query('SELECT get_public_squads(NULL,NULL,$1,$2,$3,20) AS data',[
+    JSON.stringify(neutral.nextCursor),neutralSnapshot,neutral.referenceVersion])).rows[0].data;neutralRows.push(...neutral.entries)}
+  assert.deepEqual(neutralRows.map(r=>r.id),chronological.map(r=>r.id))
+  for(const entry of neutralRows){
+    assert.ok(Object.keys(entry).every(key=>!key.includes('bot')))
+    const stored=chronological.find(row=>row.id===entry.id)
+    assert.equal(entry.display_name,stored.bot_name)
+    assert.equal(entry.country_code,stored.bot_country_code)
+    assert.equal(entry.selection_style,stored.bot_style)
+  }
+  const publicStats=(await db.query('SELECT get_public_pick_stats() AS data')).rows[0].data
+  assert.equal(publicStats.totalSubmissions,173)
+  assert.deepEqual(Object.keys(publicStats).sort(),['formations','players','totalSubmissions'])
   for(const style of ['balanced','youth','experienced']){
     const filtered=await all({style});assert.equal(filtered.length,style==='experienced'?57:58)
     assert.ok(filtered.every(row=>row.bot_style===style&&row.rank===rows.find(r=>r.id===row.id).rank))
@@ -105,6 +120,8 @@ test('combined leaderboard pages all 173, preserves scoring, supports no benchma
   const afterConversion=await all()
   const converted=afterConversion.find(r=>r.id===human.id)
   assert.equal(converted.bot_style,null);assert.equal(converted.bot_country_code,null)
+  const publicHuman=(await db.query('SELECT get_public_squads(NULL,$1,NULL,NULL,NULL,50) AS data',[human.formation])).rows[0].data.entries.find(r=>r.id===human.id)
+  assert.ok(publicHuman);assert.equal(publicHuman.display_name,converted.submitter_name);assert.equal(publicHuman.country_code,null)
   assert.ok((await all({formation:human.formation})).some(r=>r.id===human.id))
   assert.ok(!(await all({style:human.bot_style})).some(r=>r.id===human.id))
   const stats=(await db.query('SELECT get_pick_stats(false) AS data')).rows[0].data
