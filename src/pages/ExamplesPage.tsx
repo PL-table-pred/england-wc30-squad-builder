@@ -69,18 +69,20 @@ export function ExamplesPage() {
         </div>
       </div>
       <div className="flex flex-wrap gap-4 rounded-xl border border-slate-200 bg-white p-4">
-        <label className="flex flex-1 flex-col gap-1 text-sm font-semibold text-england-navy">Selection style
-          <select className="min-w-40 rounded-lg border border-slate-300 bg-white p-2" value={style ?? ''} onChange={event => filter('style', event.target.value)}>
+        <div className="flex flex-1 flex-col gap-1 text-sm font-semibold text-england-navy">
+          <label htmlFor="example-style">Selection style</label>
+          <select id="example-style" className="min-w-40 rounded-lg border border-slate-300 bg-white p-2" value={style ?? ''} onChange={event => filter('style', event.target.value)}>
             <option value="">All styles</option>
             {BOT_STYLES.map(value => <option key={value} value={value}>{BOT_STYLE_LABELS[value]}</option>)}
           </select>
-        </label>
-        <label className="flex flex-1 flex-col gap-1 text-sm font-semibold text-england-navy">Formation
-          <select className="min-w-40 rounded-lg border border-slate-300 bg-white p-2" value={formation ?? ''} onChange={event => filter('formation', event.target.value)}>
+        </div>
+        <div className="flex flex-1 flex-col gap-1 text-sm font-semibold text-england-navy">
+          <label htmlFor="example-formation">Formation</label>
+          <select id="example-formation" className="min-w-40 rounded-lg border border-slate-300 bg-white p-2" value={formation ?? ''} onChange={event => filter('formation', event.target.value)}>
             <option value="">All formations</option>
             {FORMATIONS.map(value => <option key={value}>{value}</option>)}
           </select>
-        </label>
+        </div>
       </div>
       <p role="status" aria-live="polite" className="text-sm text-slate-600">
         {total === null ? (busy ? 'Loading examples…' : 'Examples unavailable') : 'Showing ' + entries.length + ' of ' + total + ' matching examples'}
