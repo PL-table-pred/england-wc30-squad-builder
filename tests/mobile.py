@@ -14,6 +14,8 @@ def exercise(browser, width):
     page.on("pageerror", lambda e: errors.append(str(e)))
     page.on("request", lambda r: scripts.append(r.url) if r.resource_type == "script" else None)
     page.goto("http://localhost:5187/")
+    page.locator('#builder').wait_for()
+    assert page.get_by_text('C', exact=True).count() == 0, 'Empty slots must not show captain badges'
     button = lambda name: page.get_by_role("button", name=name, exact=True)
     state = lambda: page.evaluate("JSON.parse(localStorage.getItem('england-wc30-squad'))")
     pitch = page.locator('#builder div[role=button]').filter(has_text='GK').first

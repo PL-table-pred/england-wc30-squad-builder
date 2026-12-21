@@ -102,7 +102,7 @@ export function FormationPitch({ squad }: FormationPitchProps) {
                     const slot = slots.find((s) => s.id === slotId)!
                     const playerId = squad.state.startingXI[slotId]
                     const player = playerId ? squad.resolvePlayer(playerId) : null
-                    const isCaptain = playerId === squad.state.captainId
+                    const isCaptain = Boolean(player && playerId === squad.state.captainId)
                     const isDragging = draggingSlot === slotId
 
                     return (
