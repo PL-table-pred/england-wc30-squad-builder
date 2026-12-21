@@ -43,9 +43,9 @@ export function AboutPage() {
         </p>
         <p>
           The player pool is a curated shortlist for discussion and may not reflect real call-ups,
-          contracts, or availability. Scores on the leaderboard compare predictions to an
-          administrator-published reference squad for game purposes only — not to official team
-          selection.
+          contracts, or availability. The leaderboard shows squads newest first, with formation
+          filtering and links to view each prediction. Points and rankings are currently disabled.
+          Most picked shows player selections, captains, and formations across leaderboard squads.
         </p>
       </section>
 

@@ -6,7 +6,7 @@ import { useContactEmail } from '../hooks/useContactEmail'
 export function TermsPage() {
   const contactEmail = useContactEmail()
   const origin = getSiteOrigin()
-  const lastUpdated = '25 July 2026'
+  const lastUpdated = '21 December 2026'
 
   return (
     <LegalPageLayout
@@ -27,8 +27,8 @@ export function TermsPage() {
         <p>
           The site lets you build a predicted 26-player England squad for the 2030 FIFA World Cup, set a
           formation and starting XI, choose a captain, share predictions, and optionally submit them to a
-          community leaderboard scored against an administrator-published reference squad. Features may
-          change over time.
+          community leaderboard. The leaderboard currently shows squads newest first, without points
+          or rankings. Features may change over time.
         </p>
       </section>
 
@@ -76,13 +76,13 @@ export function TermsPage() {
       </section>
 
       <section>
-        <h2>Leaderboard and scoring</h2>
+        <h2>Leaderboard and statistics</h2>
         <p>
-          Leaderboard points compare your prediction to a reference squad published by site admins for
-          game purposes only. Scores, ranks, and &ldquo;most picked&rdquo; stats are entertainment — not
-          official team selection, betting advice, or a prize competition unless we clearly state
-          otherwise. We may lock submissions, adjust scoring rules, or reset contest settings when needed
-          to run the feature fairly.
+          The leaderboard displays squads newest first and does not currently award points or ranks.
+          &ldquo;Most picked&rdquo; statistics summarise player selections, captains, and formations
+          across eligible leaderboard squads. Predictions and statistics are entertainment — not
+          official team selection, betting advice, or a prize competition. We may lock submissions
+          or change browsing and statistics features when needed to operate the site.
         </p>
       </section>
 

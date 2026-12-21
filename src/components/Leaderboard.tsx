@@ -90,7 +90,6 @@ export function Leaderboard({ refreshKey = 0 }: { refreshKey?: number }) {
             <div className="min-w-0 flex-1">
               <h3 className="break-words text-base font-bold text-england-navy">{name}</h3>
               {row.bot_country_code && <div className="mt-1 text-xs text-slate-600"><CountryLabel code={row.bot_country_code} /></div>}
-              <p className="mt-2 text-sm font-semibold text-slate-700">{row.formation}</p>
               {state && <p className="mt-1 text-xs text-slate-500">{formatSquadSummaryLine(state)}</p>}
               <p className="mt-1 text-xs text-slate-500">Posted {new Date(row.created_at).toLocaleDateString()}</p>
             </div>
