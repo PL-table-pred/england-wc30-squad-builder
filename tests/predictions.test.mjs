@@ -236,3 +236,32 @@ test('draft recovery repairs stale IDs, custom roles, duplicate starters and cap
   assert.deepEqual(recoverDraft({ startingXI: { gk } }).state.selectedIds, [gk])
   assert.throws(() => recoverDraft(null))
 })
+
+
+test('paginated leaderboard distinguishes benchmark resets, unscored pages and malformed scores', async t => {
+  const complete = encodeSquadToUrl(ref)
+  const row = { id: 'public-id', squad_param: complete, created_at: '2026-12-21T00:00:00Z',
+    submitter_name: null, bot_name: 'Test Fan', bot_style: 'balanced', bot_country_code: 'GB',
+    formation: ref.formation, rank: null, total: null }
+  let response = { reset: false, reference: null, referenceVersion: 'none', snapshot: 1,
+    total: 1, entries: [row], nextCursor: null }
+  let calls = 0
+  t.mock.method(globalThis, 'fetch', async input => {
+    calls++
+    assert.ok(new URL(input.url ?? input).pathname.endsWith('/rpc/get_leaderboard_page'))
+    return Response.json(response)
+  })
+  const { fetchLeaderboardPage } = await load('lib/leaderboardPage')
+  let page = await fetchLeaderboardPage()
+  assert.ok(!('reset' in page))
+  assert.equal(page.entries[0].score, null)
+  assert.equal(calls, 1)
+  response = { reset: true }
+  assert.deepEqual(await fetchLeaderboardPage(), { reset: true })
+  response = { reset: false, reference: { squad_param: complete }, referenceVersion: 'set', snapshot: 1,
+    total: 1, entries: [{ ...row, rank: 1, total: 215 }], nextCursor: null }
+  page = await fetchLeaderboardPage()
+  assert.equal(page.entries[0].score.total, 215)
+  response.entries[0].total = 999
+  await assert.rejects(fetchLeaderboardPage(), /Could not read the leaderboard/)
+})

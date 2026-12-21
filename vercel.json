@@ -2,6 +2,9 @@
   "buildCommand": "npm run build",
   "outputDirectory": "dist",
   "framework": "vite",
+  "redirects": [
+    { "source": "/examples", "destination": "/leaderboard", "permanent": true }
+  ],
   "functions": {
     "api/og.ts": {
       "includeFiles": "{api/assets/Geist-Regular.ttf,node_modules/harfbuzzjs/hb.wasm}"
@@ -20,7 +23,7 @@
       "destination": "/api/share-preview"
     },
     {
-      "source": "/:page(leaderboard|examples|stats|about|contact|privacy|terms|blog)",
+      "source": "/:page(leaderboard|stats|about|contact|privacy|terms|blog)",
       "has": [
         {
           "type": "header",

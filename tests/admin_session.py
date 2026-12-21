@@ -330,7 +330,7 @@ def bot_preview_checks(browser):
     print('Bot preview, publish retry, load/save failures and unsaved-edit protection passed')
 
 
-def examples_checks(browser):
+def leaderboard_checks(browser):
     context = browser.new_context(viewport={"width": 390, "height": 844})
     page = context.new_page()
     page.set_default_timeout(10000)
@@ -340,28 +340,46 @@ def examples_checks(browser):
     directory = Path('supabase/seeds/lionxi-examples-v1')
     manifest = json.loads((directory / 'manifest.json').read_text())
     bots = [bot for batch in manifest['batches'] for bot in json.loads((directory / batch['file']).read_text())]
-    rows = [{**bot, "id": str(i), "example_order": i + 1,
-             "bot_formation": json.loads(base64.b64decode(bot['squad_param']))['f']} for i, bot in enumerate(bots)]
+    bots += json.loads(Path('supabase/seeds/lionxi-personas-v2/batch-1.json').read_text())
+    rows = [{**bot, "created_at": "2026-12-21T00:00:00Z", "submitter_name": None,
+             "rank": None, "total": None, "id": str(i), "example_order": i + 1,
+             "formation": json.loads(base64.b64decode(bot['squad_param']))['f']} for i, bot in enumerate(bots)]
     fail_more = True
     hold_youth = False
+    benchmark = False
+    reset_more = False
     pending = []
 
     def result(payload):
         filtered = [row for row in rows if (not payload['p_style'] or row['bot_style'] == payload['p_style'])
-                    and (not payload['p_formation'] or row['bot_formation'] == payload['p_formation'])]
-        remaining = [row for row in filtered if row['example_order'] > payload['p_after']]
-        entries = remaining[:20]
-        return {"entries": entries, "total": len(filtered), "libraryTotal": 150, "snapshot": 150,
-                "nextCursor": entries[-1]['example_order'] if len(remaining) > 20 else None}
+                    and (not payload['p_formation'] or row['formation'] == payload['p_formation'])]
+        remaining = [row for row in filtered if row['example_order'] > (int(payload['p_after']['id']) + 1 if payload['p_after'] else 0)]
+        entries = [dict(row) for row in remaining[:20]]
+        ref = json.loads(base64.b64decode(bots[0]['squad_param']))
+        ref_xi = set(ref['xi'].values())
+        ref_bench = set(ref['s']) - ref_xi
+        if benchmark:
+            for entry in entries:
+                state = json.loads(base64.b64decode(entry['squad_param']))
+                xi = set(state['xi'].values())
+                entry['total'] = 10 * len(xi & ref_xi) + 5 * len((set(state['s']) - xi) & ref_bench) + (30 if state['c'] == ref['c'] else 0)
+                entry['rank'] = int(entry['id']) + 1
+        return {"entries": entries, "total": len(filtered), "snapshot": 173,
+                "reference": {"id": 1, "squad_param": bots[0]['squad_param'], "label": "Test benchmark", "updated_at": "2026-12-21T00:00:00Z"} if benchmark else None,
+                "referenceVersion": "benchmark" if benchmark else "none",
+                "nextCursor": {"id": entries[-1]["id"], "createdAt": entries[-1]["created_at"], "score": entries[-1]['total']} if len(remaining) > 20 else None}
 
     def respond(route):
-        nonlocal fail_more
+        nonlocal fail_more, reset_more
         endpoint = route.request.url.split('/')[-1].split('?')[0]
         if endpoint == 'get_contest_settings':
             route.fulfill(json=settings)
-        elif endpoint == 'get_example_squads':
+        elif endpoint == 'get_leaderboard_page':
             payload = route.request.post_data_json
-            if payload['p_after'] and fail_more:
+            if payload['p_after'] and reset_more:
+                reset_more = False
+                route.fulfill(json={"reset": True})
+            elif payload['p_after'] and fail_more:
                 fail_more = False
                 route.fulfill(status=503, json={"message": "Load more unavailable"})
             elif hold_youth and payload['p_style'] == 'youth' and not payload['p_formation']:
@@ -373,46 +391,61 @@ def examples_checks(browser):
 
     page.route('https://test.invalid/**', respond)
     page.goto('http://localhost:5194/examples')
-    page.get_by_text('Showing 20 of 150 matching examples', exact=True).wait_for()
-    cards = page.locator('[data-example-id]')
+    page.get_by_text('Showing 20 of 173 matching squads', exact=True).wait_for()
+    cards = page.locator('[data-prediction-id]')
     assert cards.count() == 20
-    assert page.get_by_role('link', name='Examples', exact=True).is_visible()
+    assert not page.get_by_role('link', name='Examples', exact=True).count()
+    assert '/leaderboard' in page.url
+    assert not page.get_by_text('pts', exact=False).count()
     page.get_by_role('button', name='Load more', exact=True).click()
-    page.get_by_text('Could not load more examples.', exact=False).wait_for()
+    page.get_by_text('Could not load more squads.', exact=False).wait_for()
     assert cards.count() == 20
-    page.get_by_role('button', name='Retry examples', exact=True).click()
-    page.get_by_text('Showing 40 of 150 matching examples', exact=True).wait_for()
-    for expected in [60,80,100,120,140,150]:
+    page.get_by_role('button', name='Retry leaderboard', exact=True).click()
+    page.get_by_text('Showing 40 of 173 matching squads', exact=True).wait_for()
+    for expected in [60,80,100,120,140,160,173]:
         page.get_by_role('button', name='Load more', exact=True).click()
-        page.get_by_text(f'Showing {expected} of 150 matching examples', exact=True).wait_for()
+        page.get_by_text(f'Showing {expected} of 173 matching squads', exact=True).wait_for()
     assert not page.get_by_role('button', name='Load more', exact=True).count()
-    assert len(set(cards.evaluate_all('(nodes) => nodes.map(n => n.dataset.exampleId)'))) == 150
-    assert page.get_by_text('United Kingdom', exact=True).count() == 135
-    assert page.get_by_text('Bulgaria', exact=True).count() == 5
-    assert page.get_by_text('Generated example', exact=True).count() == 150
+    assert len(set(cards.evaluate_all('(nodes) => nodes.map(n => n.dataset.predictionId)'))) == 173
+    assert page.get_by_text('United Kingdom', exact=True).count() == 156
+    assert page.get_by_text('Bulgaria', exact=True).count() == 6
+    assert page.get_by_text('Generated example', exact=True).count() == 0
+    assert page.get_by_text('Generated squad', exact=True).count() == 0
     style = page.get_by_label('Selection style', exact=True)
     formation = page.get_by_label('Formation', exact=True)
     style.select_option('youth')
-    page.get_by_text('Showing 20 of 50 matching examples', exact=True).wait_for()
+    page.get_by_text('Showing 20 of 58 matching squads', exact=True).wait_for()
     formation.select_option('4-3-3')
-    expected = len([row for row in rows if row['bot_style'] == 'youth' and row['bot_formation'] == '4-3-3'])
-    page.get_by_text(f'Showing {min(20, expected)} of {expected} matching examples', exact=True).wait_for()
+    expected = len([row for row in rows if row['bot_style'] == 'youth' and row['formation'] == '4-3-3'])
+    page.get_by_text(f'Showing {min(20, expected)} of {expected} matching squads', exact=True).wait_for()
     assert cards.count() == min(20, expected)
     assert all('Youth-focused' in text and '4-3-3' in text for text in cards.all_text_contents())
     formation.select_option('')
-    page.get_by_text('Showing 20 of 50 matching examples', exact=True).wait_for()
+    page.get_by_text('Showing 20 of 58 matching squads', exact=True).wait_for()
     hold_youth = True
     style.select_option('balanced')
-    page.get_by_text('Showing 20 of 50 matching examples', exact=True).wait_for()
+    page.get_by_text('Showing 20 of 58 matching squads', exact=True).wait_for()
     style.select_option('youth')
-    page.get_by_text('Loading examples…', exact=True).wait_for()
+    page.get_by_text('Loading leaderboard…', exact=True).wait_for()
     style.select_option('experienced')
-    page.get_by_text('Showing 20 of 50 matching examples', exact=True).wait_for()
+    page.get_by_text('Showing 20 of 57 matching squads', exact=True).wait_for()
     assert pending
     for route, data in pending:
         route.fulfill(json=data)
     page.wait_for_timeout(100)
     assert all('Experienced' in text for text in cards.all_text_contents())
+    hold_youth = False
+    style.select_option('')
+    page.get_by_text('Showing 20 of 173 matching squads', exact=True).wait_for()
+    benchmark = True
+    reset_more = True
+    page.get_by_role('button', name='Load more', exact=True).click()
+    page.get_by_text('215 pts', exact=True).wait_for()
+    assert cards.count() == 20
+    assert page.get_by_label('Overall rank 1', exact=True).is_visible()
+    page.get_by_role('button', name='Load more', exact=True).click()
+    page.get_by_text('Showing 40 of 173 matching squads', exact=True).wait_for()
+    assert page.get_by_label('Overall rank 40', exact=True).is_visible()
     for width in [390,320]:
         page.set_viewport_size({"width": width, "height": 844})
         assert page.evaluate('document.documentElement.scrollWidth <= window.innerWidth')
@@ -420,7 +453,7 @@ def examples_checks(browser):
     page.get_by_role('button', name='Copy share link', exact=True).wait_for()
     assert page.get_by_role('button', name='Copy share link', exact=True).is_enabled()
     context.close()
-    print('Examples pagination, filters, flags, stale responses, retry and mobile layout passed')
+    print('Leaderboard redirect, pagination, filters, flags, stale responses, retry and mobile layout passed')
 
 
 with sync_playwright() as pw:
@@ -434,8 +467,8 @@ with sync_playwright() as pw:
     statistics_checks(browser)
     account_draft_checks(browser)
     bot_preview_checks(browser)
-    examples_checks(browser)
+    leaderboard_checks(browser)
     browser.close()
     webkit = pw.webkit.launch()
-    examples_checks(webkit)
+    leaderboard_checks(webkit)
     webkit.close()

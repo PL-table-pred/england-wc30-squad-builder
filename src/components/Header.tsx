@@ -42,11 +42,6 @@ export function Header() {
 
         <div className="ml-auto flex flex-wrap items-center gap-2">
         <nav className="flex flex-wrap items-center gap-1">
-          <Link to="/examples" aria-current={location.pathname === '/examples' ? 'page' : undefined}
-            className={'rounded-lg px-3 py-2 text-sm font-semibold ' + (location.pathname === '/examples'
-              ? 'bg-slate-100 text-england-navy' : 'text-slate-600 hover:bg-slate-50 hover:text-england-navy')}>
-            Examples
-          </Link>
           {siteSettings.blog_enabled && (
             <Link
               to="/blog"

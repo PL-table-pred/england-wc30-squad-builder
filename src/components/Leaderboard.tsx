@@ -1,151 +1,121 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
-import { Link } from 'react-router-dom'
+import { useEffect, useRef, useState } from 'react'
+import { Link, useSearchParams } from 'react-router-dom'
 import { useSiteFeatures } from '../contexts/SiteFeaturesContext'
 import { buildSquadUrl, decodeSquadFromUrl } from '../utils/shareSquad'
 import { formatSquadSummaryLine } from '../lib/customPlayers'
 import { formatScoreBreakdown } from '../utils/squadScore'
-import { fetchLeaderboard } from '../lib/leaderboard'
-import { isSupabaseConfigured, type LeaderboardEntry, type ReferenceSquadRow } from '../lib/supabase'
+import { fetchLeaderboardPage, type LeaderboardPageResult } from '../lib/leaderboardPage'
+import { isSupabaseConfigured } from '../lib/supabase'
+import { BOT_STYLES, BOT_STYLE_LABELS, type BotStyle } from '../lib/generateBotSquad'
+import { FORMATIONS, isFormation } from '../utils/squadRules'
+import { CountryLabel } from './CountryLabel'
 
-function squadSummary(squadParam: string): string {
-  const state = decodeSquadFromUrl(squadParam)
-  if (!state) return 'Invalid squad'
-  return formatSquadSummaryLine(state)
-}
-
-interface LeaderboardProps {
-  refreshKey?: number
-}
-
-export function Leaderboard({ refreshKey = 0 }: LeaderboardProps) {
-  const { settings: siteSettings, loading: checking, failed: settingsFailed } = useSiteFeatures()
-  const [entries, setEntries] = useState<LeaderboardEntry[]>([])
-  const [reference, setReference] = useState<ReferenceSquadRow | null>(null)
-  const [loading, setLoading] = useState(true)
-  const [failed, setFailed] = useState(false)
+export function Leaderboard({ refreshKey = 0 }: { refreshKey?: number }) {
+  const { settings, loading: checking, failed: settingsFailed } = useSiteFeatures()
+  const [params, setParams] = useSearchParams()
+  const rawStyle = params.get('style')
+  const style = BOT_STYLES.includes(rawStyle as BotStyle) ? rawStyle as BotStyle : undefined
+  const rawFormation = params.get('formation')
+  const formation = rawFormation && isFormation(rawFormation) ? rawFormation : undefined
+  const [page, setPage] = useState<LeaderboardPageResult | null>(null)
+  const [busy, setBusy] = useState(true)
+  const [error, setError] = useState<string | null>(null)
+  const [refresh, setRefresh] = useState(0)
+  const latest = useRef(0)
+  const pending = useRef(false)
   const configured = isSupabaseConfigured()
 
-  const latest = useRef(0)
-  const load = useCallback(async () => {
-    const request = ++latest.current
-    if (!configured) {
-      setLoading(false)
-      return
-    }
-    setLoading(true)
-    setFailed(false)
-    try {
-      const result = await fetchLeaderboard(15, false)
-      if (request !== latest.current) return
-      setEntries(result.entries)
-      setReference(result.reference)
-    } catch {
-      if (request !== latest.current) return
-      setReference(null)
-      setFailed(true)
-    } finally {
-      if (request === latest.current) setLoading(false)
-    }
-  }, [configured])
-
   useEffect(() => {
-    void load()
-  }, [load, refreshKey])
+    const request = ++latest.current
+    pending.current = false
+    setPage(null); setBusy(configured); setError(null)
+    if (!configured) return
+    void fetchLeaderboardPage({ style, formation }).then(result => {
+      if (request === latest.current && !('reset' in result)) setPage(result)
+    }).catch(() => {
+      if (request === latest.current) setError('Could not load the leaderboard. Please retry.')
+    }).finally(() => { if (request === latest.current) setBusy(false) })
+    return () => { latest.current++ }
+  }, [configured, style, formation, refresh, refreshKey])
 
-  if (!configured) {
-    return (
-      <div className="mt-4 rounded-xl border border-dashed border-slate-300 bg-white p-4 text-sm text-slate-500">
-        Community leaderboard requires Supabase. Add <code className="text-xs">VITE_SUPABASE_URL</code> and{' '}
-        <code className="text-xs">VITE_SUPABASE_ANON_KEY</code> to your <code className="text-xs">.env</code> file.
-      </div>
-    )
+  async function loadMore() {
+    if (busy || pending.current || !page?.nextCursor) return
+    pending.current = true
+    const request = ++latest.current
+    setBusy(true); setError(null)
+    try {
+      const result = await fetchLeaderboardPage({ style, formation, after: page.nextCursor,
+        snapshot: page.snapshot, referenceVersion: page.referenceVersion })
+      if (request !== latest.current) return
+      if ('reset' in result) { setRefresh(value => value + 1); return }
+      setPage(current => current ? { ...result, entries: [...current.entries,
+        ...result.entries.filter(row => !current.entries.some(entry => entry.id === row.id))] } : result)
+    } catch { if (request === latest.current) setError('Could not load more squads. Your current results are kept.') }
+    finally { if (request === latest.current) { setBusy(false); pending.current = false } }
   }
+  function filter(key: string, value: string) {
+    const next = new URLSearchParams(params)
+    if (value) next.set(key, value); else next.delete(key)
+    setParams(next)
+  }
+  if (!configured) return <p className="p-4 text-sm text-slate-500">Leaderboard unavailable. Please try again later.</p>
 
-  return (
-    <div id="leaderboard" className="scroll-mt-24 rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
-      <div className="flex items-center justify-between gap-2">
-        <div>
-          <h3 className="text-lg font-bold text-england-navy">Community Leaderboard</h3>
-          <p className="text-sm text-slate-500">Compared with an administrator’s benchmark, not an official England selection.</p>
-          {reference?.label && (
-            <p className="mt-1 text-xs text-slate-400">Reference: {reference.label}</p>
-          )}
-        </div>
-        <div className="flex shrink-0 items-center gap-2">
-          {siteSettings.stats_page_enabled && (
-            <Link
-              to="/stats"
-              className="rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-england-navy hover:bg-slate-50"
-            >
-              Most picked →
-            </Link>
-          )}
-          <button
-            type="button"
-            onClick={() => void load()}
-            className="rounded-lg bg-slate-100 px-3 py-1.5 text-xs font-semibold text-england-navy hover:bg-slate-200"
-          >
-            Refresh
-          </button>
-        </div>
+  return <section id="leaderboard" className="scroll-mt-24 rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
+    <div className="flex flex-wrap items-center justify-between gap-3">
+      <h2 className="text-xl font-bold text-england-navy">Community Leaderboard</h2>
+      <div className="flex flex-wrap gap-2">
+        {settings.stats_page_enabled && <Link to="/stats" className="rounded-lg border border-slate-200 px-3 py-2 text-xs font-semibold text-england-navy">Most picked →</Link>}
+        <button type="button" onClick={() => setRefresh(value => value + 1)} className="rounded-lg bg-slate-100 px-3 py-2 text-xs font-semibold text-england-navy">Refresh</button>
       </div>
-
-      {!checking && !settingsFailed && siteSettings.submissions_locked && (
-        <p role="status" className="mt-3 rounded-lg bg-amber-50 p-3 text-sm text-amber-900">
-          Leaderboard submissions are closed. You can still view the rankings.
-        </p>
-      )}
-      <div className="mt-3 rounded-lg bg-slate-50 px-3 py-2 text-xs text-slate-500">
-        10 pts per matching starter · 5 pts per matching bench player · 30 pts for correct captain
-      </div>
-      <p className="mt-3 text-sm"><Link to="/examples" className="font-semibold text-england-red underline">Explore generated example squads →</Link></p>
-
-      {loading ? (
-        <p className="mt-4 text-sm text-slate-400">Loading leaderboard…</p>
-      ) : failed ? (
-        <p role="alert">Could not load the complete leaderboard. Please try again.</p>
-      ) : !reference ? (
-        <p className="mt-4 text-sm text-slate-400">
-          Reference squad not set yet — leaderboard scoring will begin once published.
-        </p>
-      ) : entries.length === 0 ? (
-        <p className="mt-4 text-sm text-slate-400">
-          No community predictions yet. Build your squad and be the first to post yours!
-        </p>
-      ) : (
-        <ol className="mt-4 space-y-2">
-          {entries.map((row, index) => (
-            <li key={row.id}>
-              <a
-                href={buildSquadUrl(row.squad_param)}
-                className="flex items-center justify-between gap-3 rounded-lg border border-slate-100 bg-slate-50 px-3 py-2 transition-colors hover:border-england-red/30 hover:bg-red-50/50"
-              >
-                <div className="flex min-w-0 items-center gap-3">
-                  <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-england-navy text-xs font-bold text-white">
-                    {index + 1}
-                  </span>
-                  <div className="min-w-0">
-                    <p className="truncate text-sm font-semibold text-england-navy">
-                      {row.submitter_name ?? row.bot_name ?? squadSummary(row.squad_param)}
-                    </p>
-                    {row.is_bot && <p className="text-xs font-semibold text-slate-600">Generated squad</p>}
-                    {row.bot_name && (
-                      <p className="truncate text-xs text-slate-500">{squadSummary(row.squad_param)}</p>
-                    )}
-                    <p className="text-xs text-slate-400">
-                      {formatScoreBreakdown(row.score)} · Posted{' '}
-                      {new Date(row.created_at).toLocaleDateString()}
-                    </p>
-                  </div>
-                </div>
-                <span className="shrink-0 rounded-full bg-white px-3 py-1 text-xs font-bold text-england-red ring-1 ring-slate-200">
-                  {row.score.total} pts
-                </span>
-              </a>
-            </li>
-          ))}
-        </ol>
-      )}
     </div>
-  )
+    {!checking && !settingsFailed && settings.submissions_locked && <p className="mt-3 rounded-lg bg-amber-50 p-3 text-sm text-amber-900">Leaderboard submissions are closed. You can still browse squads.</p>}
+    {page && <div className="mt-3 text-sm text-slate-500">
+      {page.reference ? <>
+        <p>Compared with an administrator’s benchmark, not an official England selection.</p>
+        <p className="mt-1 text-xs">10 pts per matching starter · 5 pts per matching bench player · 30 pts for correct captain</p>
+      </> : <p>Newest squads first. Scoring will begin once a benchmark is published.</p>}
+    </div>}
+    <div className="mt-4 flex flex-wrap gap-4">
+      <div className="flex min-w-0 flex-1 flex-col gap-1 text-sm font-semibold text-england-navy">
+        <label htmlFor="leaderboard-style">Selection style</label>
+        <select id="leaderboard-style" className="min-w-40 rounded-lg border border-slate-300 bg-white p-2" value={style ?? ''} onChange={event => filter('style', event.target.value)}>
+          <option value="">All styles</option>
+          {BOT_STYLES.map(value => <option key={value} value={value}>{BOT_STYLE_LABELS[value]}</option>)}
+        </select>
+      </div>
+      <div className="flex min-w-0 flex-1 flex-col gap-1 text-sm font-semibold text-england-navy">
+        <label htmlFor="leaderboard-formation">Formation</label>
+        <select id="leaderboard-formation" className="min-w-40 rounded-lg border border-slate-300 bg-white p-2" value={formation ?? ''} onChange={event => filter('formation', event.target.value)}>
+          <option value="">All formations</option>
+          {FORMATIONS.map(value => <option key={value}>{value}</option>)}
+        </select>
+      </div>
+    </div>
+    <p role="status" aria-live="polite" className="mt-4 text-sm text-slate-600">{page ? `Showing ${page.entries.length} of ${page.total} matching squads` : busy ? 'Loading leaderboard…' : 'Leaderboard unavailable'}</p>
+    {error && <div role="alert" className="mt-3 rounded-lg bg-rose-50 p-3 text-sm text-rose-800">{error}{' '}
+      <button disabled={busy} className="font-semibold underline" onClick={() => page ? void loadMore() : setRefresh(value => value + 1)}>Retry leaderboard</button>
+    </div>}
+    {page?.total === 0 && <p className="mt-4 text-sm text-slate-500">No squads match these filters. Try another style or formation.</p>}
+    <ol aria-label="Leaderboard squads" aria-busy={busy} className="mt-4 space-y-3">
+      {page?.entries.map(row => {
+        const state = decodeSquadFromUrl(row.squad_param)
+        const name = row.submitter_name ?? row.bot_name ?? 'Fan prediction'
+        return <li key={row.id} data-prediction-id={row.id} className="rounded-lg border border-slate-200 bg-slate-50 p-3">
+          <div className="flex items-start gap-3">
+            {row.rank !== null && <span aria-label={`Overall rank ${row.rank}`} className="flex h-8 min-w-8 shrink-0 items-center justify-center rounded-full bg-england-navy px-1 text-xs font-bold text-white">{row.rank}</span>}
+            <div className="min-w-0 flex-1">
+              <h3 className="break-words text-base font-bold text-england-navy">{name}</h3>
+              {row.bot_country_code && <div className="mt-1 text-xs text-slate-600"><CountryLabel code={row.bot_country_code} /></div>}
+              <p className="mt-2 text-sm font-semibold text-slate-700">{row.formation}{row.bot_style ? ' · ' + BOT_STYLE_LABELS[row.bot_style] : ''}</p>
+              {state && <p className="mt-1 text-xs text-slate-500">{formatSquadSummaryLine(state)}</p>}
+              <p className="mt-1 text-xs text-slate-500">{row.score ? formatScoreBreakdown(row.score) + ' · ' : ''}Posted {new Date(row.created_at).toLocaleDateString()}</p>
+            </div>
+            {row.score && <span className="shrink-0 rounded-full bg-white px-2 py-1 text-xs font-bold text-england-red">{row.score.total} pts</span>}
+          </div>
+          <a href={buildSquadUrl(row.squad_param)} className="mt-3 inline-block rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm font-semibold text-england-red hover:bg-red-50">View {name}’s squad</a>
+        </li>
+      })}
+    </ol>
+    {page?.nextCursor && <div className="mt-5 text-center"><button type="button" disabled={busy} onClick={() => void loadMore()} className="rounded-lg bg-england-navy px-6 py-3 font-semibold text-white disabled:opacity-50">{busy ? 'Loading more…' : 'Load more'}</button></div>}
+  </section>
 }
