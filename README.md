@@ -187,21 +187,28 @@ validates the current enabled pool and stores an admin-only receipt. Retrying
 the same preview returns that receipt, including partial failures; changing the
 payload requires a new batch identity. Old receipts do not recreate entries
 that were later deleted. Admin cleanup only removes generated entries with no
-real account ownership. Generated examples remain separate from community
-entries and default pick statistics.
+real account ownership. Automated origin remains stored internally; default pick
+statistics and authenticated account ownership stay separate.
 
-## Public example library
+## Leaderboard browsing
 
-`/examples` browses generated squads in stable publication order, with style and
-formation filters and 20 results per page. Filters run before cursor pagination;
-the first page fixes an upper publication bound so new entries do not shift an
+`/leaderboard` browses eligible real submissions and persona squads together,
+with style and formation filters and 20 results per page. `/examples` redirects
+permanently to `/leaderboard`, preserving query filters. Entries use existing
+scores when a benchmark is set; otherwise they appear newest first with no score
+or numerical rank. Filters run before cursor pagination; ranks remain overall
+ranks. All styles includes real submissions, whose style is unspecified.
+The first page fixes an upper publication bound so new entries do not shift an
 ongoing browse session. Formation is derived from the validated squad. Style
 records the generation profile and stays unchanged after an admin edits a squad.
 Country is a fictional persona attribute. The local SVG flags come from
 flag-icons 7.9.0 under the included MIT license.
 
-Apply `20261221030853_example_library.sql` before deploying this page. The new
-read API uses the caller's existing table permissions and RLS. Publishing keeps
+Apply `20261221030853_example_library.sql` followed by
+`20261221035007_leaderboard_browsing.sql` before deploying this page. The
+`get_leaderboard_page` API uses existing table permissions and RLS. Its cursor
+contains score, creation time, and ID, with a benchmark version; a benchmark
+change resets browsing instead of appending incompatible results. Publishing keeps
 its admin check and immutable receipts. When a matching example becomes a real
 submission, its generated name, style, country and formation metadata are cleared.
 
@@ -212,3 +219,11 @@ countries. Run `node scripts/example-library.mjs` to verify it. Each of the thre
 the exact payload and UUID through `publish_qa_bot_batch`, never by regenerating
 an uncertain chunk. `--write` is only for preparing a new, unpublished manifest
 and refuses to overwrite an existing one. The script does not contact production.
+
+The additional 23 personas are saved in `supabase/seeds/lionxi-personas-v2/`:
+21 UK, 1 Bulgarian, 1 Irish; 8 balanced, 8 youth-focused, 7 experienced. Run
+`node scripts/leaderboard-personas.mjs` to verify all 173 names and rosters are
+distinct across both releases. Publish this one immutable batch with its saved
+UUID and exact payload; the existing 150 are preserved. Total personas: 156 UK,
+6 Bulgarian, 11 others; 58 balanced, 58 youth-focused, 57 experienced. Personas
+are prediction rows, not authentication accounts, and have no public origin badge.

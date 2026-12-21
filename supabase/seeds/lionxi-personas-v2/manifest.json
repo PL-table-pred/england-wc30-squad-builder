@@ -1,0 +1,19 @@
+{
+  "release": "lionxi-personas-v2",
+  "seed": "lionxi-personas-v2-23",
+  "settings": {
+    "submissions_locked": false,
+    "contact_email": null,
+    "youth_u21_enabled": true,
+    "youth_u18_enabled": true,
+    "stats_page_enabled": true,
+    "blog_enabled": true,
+    "disabled_player_ids": []
+  },
+  "batches": [
+    {
+      "batchId": "1d7f11ee-ceba-4f9e-a3a7-51d5aad9abd0",
+      "file": "batch-1.json"
+    }
+  ]
+}
