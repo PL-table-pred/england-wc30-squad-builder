@@ -187,8 +187,11 @@ validates the current enabled pool and stores an admin-only receipt. Retrying
 the same preview returns that receipt, including partial failures; changing the
 payload requires a new batch identity. Old receipts do not recreate entries
 that were later deleted. Admin cleanup only removes generated entries with no
-real account ownership. Automated origin remains stored internally; default pick
-statistics and authenticated account ownership stay separate.
+real account ownership. Automated origin remains stored internally. Public Most
+picked aggregates all eligible leaderboard squads, including personas, without
+a public inclusion toggle or origin breakdown. Authenticated account ownership
+and human submission metrics remain separate; the statistics API still supports
+human-only queries for internal use.
 
 ## Leaderboard browsing
 

@@ -19,7 +19,6 @@ export function MostPickedPage() {
   const statsDisabled = !siteSettings.stats_page_enabled && !isAdmin
   const configured = isSupabaseConfigured()
   const [stats, setStats] = useState<PickAggregationResult | null>(null)
-  const [includeBots, setIncludeBots] = useState(false)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
 
@@ -33,7 +32,7 @@ export function MostPickedPage() {
     setLoading(true)
     setError(null)
     try {
-      const result = await fetchPickStats({ includeBots })
+      const result = await fetchPickStats({ includeBots: true })
       if (request === latest.current) setStats(result)
     } catch {
       if (request !== latest.current) return
@@ -42,7 +41,7 @@ export function MostPickedPage() {
     } finally {
       if (request === latest.current) setLoading(false)
     }
-  }, [configured, includeBots])
+  }, [configured])
 
   useEffect(() => {
     if (settingsLoading || statsDisabled) return
@@ -71,7 +70,7 @@ export function MostPickedPage() {
             <p className="text-sm font-semibold uppercase tracking-widest text-england-red">Community</p>
             <h1 className="mt-1 text-3xl font-extrabold text-england-navy sm:text-4xl">Most picked</h1>
             <p className="mt-2 max-w-2xl text-slate-600">
-              Compare England picks from fans and journalists. Generated examples are excluded unless you include them.
+              Explore player selections, captains, and formations across leaderboard squads.
             </p>
           </div>
           <div className="flex flex-wrap items-center gap-2">
@@ -106,24 +105,12 @@ export function MostPickedPage() {
                 ) : stats ? (
                   <>
                     <span className="font-semibold text-england-navy">{total}</span> {total === 1 ? 'squad' : 'squads'} analysed
-                    <span className="block">
-                      {stats.humanSubmissions} human · {stats.botSubmissions} generated {includeBots ? 'included' : 'excluded'}
-                    </span>
                   </>
                 ) : (
                   'No submissions yet'
                 )}
               </div>
               <div className="flex flex-wrap items-center gap-3">
-                <label className="flex cursor-pointer items-center gap-2 text-sm text-slate-600">
-                  <input
-                    type="checkbox"
-                    checked={includeBots}
-                    onChange={(e) => setIncludeBots(e.target.checked)}
-                    className="rounded border-slate-300 text-england-red focus:ring-england-red"
-                  />
-                  Include generated squads
-                </label>
                 <button
                   type="button"
                   onClick={() => void load()}
@@ -173,7 +160,7 @@ export function MostPickedPage() {
               </div>
             ) : !error ? (
               <p className="mt-8 text-sm text-slate-400">
-                {includeBots ? 'No leaderboard submissions yet.' : 'No human submissions yet.'}{' '}
+                No leaderboard submissions yet.{' '}
                 <Link to="/#builder" className="font-semibold text-england-red hover:underline">
                   Submit the first squad
                 </Link>

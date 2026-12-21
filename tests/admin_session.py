@@ -158,9 +158,9 @@ def statistics_checks(browser):
 
     def respond(route):
         if route.request.url.endswith("/get_pick_stats"):
-            included = route.request.post_data_json["p_include_bots"]
-            n = 5 if included else 2
-            route.fulfill(json={"humanSubmissions": 2, "botSubmissions": 3,
+            assert route.request.post_data_json["p_include_bots"] is True
+            n = 3
+            route.fulfill(json={"humanSubmissions": 0, "botSubmissions": 3,
                                 "formations": {"4-3-3": n},
                                 "players": [{"key": "gk-pickford", "label": None,
                                              "inSquad": n, "inXI": n, "asCaptain": 1}]})
@@ -171,16 +171,17 @@ def statistics_checks(browser):
 
     page.route("https://test.invalid/**", respond)
     page.goto("http://localhost:5194/stats")
-    page.get_by_text("2 human · 3 generated excluded").wait_for()
-    page.get_by_text("50%", exact=True).first.wait_for()
-    page.get_by_label("Include generated squads").check()
-    page.get_by_text("2 human · 3 generated included").wait_for()
-    page.get_by_text("20%", exact=True).first.wait_for()
-    page.get_by_label("Include generated squads").uncheck()
-    page.get_by_text("2 human · 3 generated excluded").wait_for()
-    page.get_by_text("50%", exact=True).first.wait_for()
+    page.get_by_text("3 squads analysed", exact=True).wait_for()
+    page.get_by_text("Jordan Pickford", exact=True).first.wait_for()
+    page.get_by_text("33%", exact=True).first.wait_for()
+    page.get_by_role("heading", name="Most in squads", exact=True).wait_for()
+    assert not page.get_by_label("Include generated squads").count()
+    assert "generated" not in page.locator("main").inner_text().lower()
+    page.get_by_role("button", name="Refresh", exact=True).click()
+    page.get_by_text("3 squads analysed", exact=True).wait_for()
+    page.get_by_text("Jordan Pickford", exact=True).first.wait_for()
     page.close()
-    print("Human and generated pick rates passed")
+    print("Leaderboard squad player statistics and public wording passed")
 
 
 def account_draft_checks(browser):
