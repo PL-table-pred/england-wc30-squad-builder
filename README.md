@@ -197,10 +197,10 @@ human-only queries for internal use.
 
 `/leaderboard` browses eligible real submissions and persona squads together,
 with a formation filter and 20 results per page. `/examples` redirects
-permanently to `/leaderboard`, preserving query filters. Entries use existing
-scores when a benchmark is set; otherwise they appear newest first with no score
-or numerical rank. Filters run before cursor pagination; ranks remain overall
-ranks. Legacy style query parameters are ignored by public browsing. Selection
+permanently to `/leaderboard`, preserving query filters. Entries appear newest
+first, with creation time and ID providing stable ordering. Public points,
+rank numbers and benchmark comparisons are hidden. Filters run before cursor
+pagination. Legacy style query parameters are ignored by public browsing. Selection
 styles remain internal generation metadata and are available in admin previews.
 The first page fixes an upper publication bound so new entries do not shift an
 ongoing browse session. Formation is derived from the validated squad. Style
@@ -209,10 +209,11 @@ Country is a fictional persona attribute. The local SVG flags come from
 flag-icons 7.9.0 under the included MIT license.
 
 Apply `20261221030853_example_library.sql` followed by
-`20261221035007_leaderboard_browsing.sql` before deploying this page. The
-`get_leaderboard_page` API uses existing table permissions and RLS. Its cursor
-contains score, creation time, and ID, with a benchmark version; a benchmark
-change resets browsing instead of appending incompatible results. Publishing keeps
+`20261221035007_leaderboard_browsing.sql` and `20261221192313_recent_squads.sql`
+before deploying this page. Public browsing uses `get_recent_squads`, with existing
+table permissions and RLS. Its cursor uses creation time and ID, independently
+of the benchmark. The existing scored API and administrator benchmark remain
+available for future scoring. Publishing keeps
 its admin check and immutable receipts. When a matching example becomes a real
 submission, its generated name, style, country and formation metadata are cleared.
 

@@ -60,6 +60,19 @@ test('combined leaderboard pages all 173, preserves scoring, supports no benchma
   })
   assert.equal(rows.filter(r=>r.bot_country_code==='GB').length,156)
   assert.equal(rows.filter(r=>r.bot_country_code==='BG').length,6)
+  const recentPage=async(input={})=>(await db.query('SELECT get_recent_squads($1,$2,$3,$4,$5,$6)',[
+    null,input.formation??null,input.after?JSON.stringify(input.after):null,input.snapshot??null,input.version??null,20])).rows[0].get_recent_squads
+  let recent=await recentPage()
+  assert.equal(recent.total,173)
+  assert.equal(recent.reference,null)
+  const chronological=[...recent.entries],recentSnapshot=recent.snapshot
+  while(recent.nextCursor){recent=await recentPage({after:recent.nextCursor,snapshot:recentSnapshot,version:recent.referenceVersion});chronological.push(...recent.entries)}
+  assert.equal(new Set(chronological.map(r=>r.id)).size,173)
+  assert.ok(chronological.every(r=>r.total===null&&r.rank===null))
+  const expected=[...rows].sort((a,b)=>Date.parse(b.created_at)-Date.parse(a.created_at)||a.id.localeCompare(b.id))
+  assert.deepEqual(chronological.map(r=>r.id),expected.map(r=>r.id))
+  const shape=chronological[0].formation
+  assert.equal((await recentPage({formation:shape})).total,rows.filter(r=>r.formation===shape).length)
   for(const style of ['balanced','youth','experienced']){
     const filtered=await all({style});assert.equal(filtered.length,style==='experienced'?57:58)
     assert.ok(filtered.every(row=>row.bot_style===style&&row.rank===rows.find(r=>r.id===row.id).rank))

@@ -29,7 +29,7 @@ function labelForId(id: string, customById: Map<string, string>): string {
 }
 
 const pages = new Map([
-  ['leaderboard', ['Squad leaderboard', 'Compare England squad predictions and see how fans rank.']],
+  ['leaderboard', ['Squad leaderboard', 'Explore the newest England 2030 squad predictions.']],
   ['stats', ['Most picked players', 'Explore player selections, captains, and formations across England 2030 leaderboard squads.']],
   ['blog', ['LionXI blog', 'Read about England players and World Cup squad predictions.']],
   ['about', ['About LionXI', 'Learn how the England 2030 squad builder works.']],

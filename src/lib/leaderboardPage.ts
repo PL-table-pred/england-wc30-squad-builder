@@ -24,7 +24,7 @@ export async function fetchLeaderboardPage(input: {
 } = {}): Promise<LeaderboardPageResult | { reset: true }> {
   const supabase = getSupabase()
   if (!supabase) throw new Error('Leaderboard unavailable')
-  const { data, error } = await supabase.rpc('get_leaderboard_page', {
+  const { data, error } = await supabase.rpc('get_recent_squads', {
     p_style: input.style ?? null, p_formation: input.formation ?? null,
     p_after: input.after ?? null, p_snapshot: input.snapshot ?? null,
     p_reference_version: input.referenceVersion ?? null, p_limit: 20,
